@@ -5,6 +5,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+import certifi
 from psycopg import Error
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
@@ -34,15 +35,21 @@ class History:
     def __init__(self, dsn: str, *, require_tls: bool) -> None:
         settings = conninfo_to_dict(dsn)
         options = {"connect_timeout": 2, "application_name": "trustlens", "row_factory": dict_row, "prepare_threshold": None}
+        pool_timeout = 1
+        self.transaction_timeout = 3
         if require_tls:
+            # A managed database may need to resume before the first connection.
+            options["connect_timeout"] = 5
             options["sslmode"] = "verify-full"
-            options["sslrootcert"] = settings.get("sslrootcert", "system")
-        self.pool = AsyncConnectionPool(dsn, kwargs=options, open=False, min_size=0, max_size=4, timeout=1, name="trustlens")
+            options["sslrootcert"] = settings.get("sslrootcert") or certifi.where()
+            pool_timeout = 6
+            self.transaction_timeout = 8
+        self.pool = AsyncConnectionPool(dsn, kwargs=options, open=False, min_size=0, max_size=4, timeout=pool_timeout, name="trustlens")
 
     @asynccontextmanager
     async def connection(self, owner: str | None = None):
         try:
-            async with asyncio.timeout(3), self.pool.connection() as connection:
+            async with asyncio.timeout(self.transaction_timeout), self.pool.connection() as connection:
                 await connection.execute("SET LOCAL statement_timeout = '1500ms'")
                 if owner is not None:
                     await connection.execute("SELECT set_config('trustlens.owner', %s, true)", (owner,))

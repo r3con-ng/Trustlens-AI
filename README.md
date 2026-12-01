@@ -43,7 +43,7 @@ Set these variables for **FastAPI** before startup. None are needed to run the r
 | Environment variable | Purpose |
 | --- | --- |
 | `TRUSTLENS_URLHAUS_CSV` | Path to a private, uncompressed `recent.csv` with its original timestamp header |
-| `TRUSTLENS_DATABASE_URL` | PostgreSQL connection string for the restricted runtime role; hosted Vercel connections use `sslmode=verify-full` and system CAs by default |
+| `TRUSTLENS_DATABASE_URL` | PostgreSQL connection string for the restricted runtime role; hosted Vercel connections use `sslmode=verify-full` and the bundled CA certificates unless `sslrootcert` specifies a different trust bundle |
 | `CRON_SECRET` | Random secret for the retention endpoint; required on Vercel when history is enabled |
 | `OPENROUTER_API_KEY` | Server-side OpenRouter key with a provider-side usage cap |
 | `TRUSTLENS_OPENROUTER_MODEL` | OpenRouter model ID with JSON output and a provider that supports the requested data-collection opt-out |
