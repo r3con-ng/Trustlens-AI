@@ -493,7 +493,7 @@ main {
 
 .scanner-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: clamp(0.875rem, 2vw, 1.5rem);
   margin-block-start: 2.125rem;
 }
@@ -501,8 +501,18 @@ main {
 .scanner-brief {
   display: flex;
   flex-direction: column;
+  grid-column: span 2;
   padding: clamp(1rem, 2.5vw, 1.5rem);
   border-radius: var(--card-radius);
+}
+
+/* Keep the final two cards centred under the first row of three. */
+.scanner-brief:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.scanner-brief:nth-child(5) {
+  grid-column: 4 / span 2;
 }
 
 .scanner-brief__top {
@@ -641,6 +651,12 @@ main {
 @media (width < 46rem) {
   .scanner-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scanner-brief,
+  .scanner-brief:nth-child(4),
+  .scanner-brief:nth-child(5) {
+    grid-column: auto;
   }
 }
 

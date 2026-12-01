@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { ArrowDown, ArrowRight, Link2, MessageSquare, Phone } from "lucide-react";
+import { ArrowDown, ArrowRight, Link2, Mail, MessageSquare, Phone, QrCode } from "lucide-react";
 import { Link } from "react-router";
 import { SafetyFlow } from "../components/SafetyFlow";
 import { TypedTagline } from "../components/TypedTagline";
@@ -9,6 +9,8 @@ const scanners = [
   { key: "url", id: "url-check", number: "01", Icon: Link2, path: "/scan/url" },
   { key: "message", id: "message-check", number: "02", Icon: MessageSquare, path: "/scan/message" },
   { key: "call", id: "call-transcript", number: "03", Icon: Phone, path: "/scan/call" },
+  { key: "email", id: "email-check", number: "04", Icon: Mail, path: "/scan/email" },
+  { key: "qr", id: "qr-check", number: "05", Icon: QrCode, path: "/scan/qr" },
 ] as const;
 
 export function LandingPage({ language }: { language: Language }) {

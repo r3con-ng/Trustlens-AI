@@ -1,5 +1,5 @@
 export type Language = "en" | "hi";
-type Scanner = "url" | "message" | "call";
+type Scanner = "url" | "message" | "call" | "email" | "qr";
 
 export interface SafetyFlowCopy {
   caption: string;
@@ -62,8 +62,11 @@ export const landingCopy = {
       resultDetail: "Evidence and what to verify",
     },
     scannerHeading: "What do you want to check?",
-    previewNote: "Check a web address, an SMS or chat message, or a written call transcript.",
-    openScanner: { url: "Check a link", message: "Check a message", call: "Check a transcript" },
+    previewNote: "Check a web address, an SMS or chat message, a written call transcript, an email, or a QR code.",
+    openScanner: {
+      url: "Check a link", message: "Check a message", call: "Check a transcript",
+      email: "Check an email", qr: "Check a QR code",
+    },
     briefs: {
       url: {
         title: "URL check",
@@ -79,6 +82,16 @@ export const landingCopy = {
         title: "Call transcript",
         description: "Review what was said on a call for signs of impersonation, threats, or pressure to move money.",
         scope: "Written transcripts",
+      },
+      email: {
+        title: "Email check",
+        description: "Review an email for suspicious sender details, requests and attachment types without loading remote content.",
+        scope: "Email text and .eml",
+      },
+      qr: {
+        title: "QR check",
+        description: "Decode a QR image on this device, review the text it contains, and check the destination before you use it.",
+        scope: "QR images",
       },
     },
     methodHeading: "See what raised the flag.",
@@ -120,8 +133,11 @@ export const landingCopy = {
       resultDetail: "सबूत और क्या सत्यापित करें",
     },
     scannerHeading: "आप क्या जाँचना चाहते हैं?",
-    previewNote: "लिंक, SMS, चैट मैसेज और कॉल की लिखित बातचीत की जाँच करें।",
-    openScanner: { url: "लिंक जाँचें", message: "मैसेज जाँचें", call: "कॉल की बातचीत जाँचें" },
+    previewNote: "लिंक, SMS या चैट मैसेज, कॉल की लिखित बातचीत, ईमेल या QR कोड की जाँच करें।",
+    openScanner: {
+      url: "लिंक जाँचें", message: "मैसेज जाँचें", call: "कॉल की बातचीत जाँचें",
+      email: "ईमेल जाँचें", qr: "QR जाँचें",
+    },
     briefs: {
       url: {
         title: "लिंक की जाँच",
@@ -137,6 +153,16 @@ export const landingCopy = {
         title: "कॉल की लिखित बातचीत",
         description: "कॉल पर कही गई बातों में झूठी पहचान, धमकी या पैसे भेजने के दबाव के संकेत देखें।",
         scope: "लिखित बातचीत",
+      },
+      email: {
+        title: "ईमेल की जाँच",
+        description: "भेजने वाले की जानकारी, अनुरोध और अटैचमेंट के प्रकार देखें; बाहरी सामग्री लोड किए बिना।",
+        scope: "ईमेल टेक्स्ट और .eml",
+      },
+      qr: {
+        title: "QR की जाँच",
+        description: "QR की तस्वीर इसी डिवाइस पर पढ़ें, उसमें मौजूद टेक्स्ट देखें और इस्तेमाल से पहले पते की जाँच करें।",
+        scope: "QR तस्वीरें",
       },
     },
     methodHeading: "देखें कि किस बात पर शक हुआ।",

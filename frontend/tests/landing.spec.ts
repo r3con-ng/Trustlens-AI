@@ -19,7 +19,7 @@ test("the landing page introduces each scanner and supports keyboard navigation"
   const initialHeaderTop = await header.evaluate((element) => element.getBoundingClientRect().top);
   await page.getByRole("link", { name: "Explore the scanners" }).click();
   await expect(page).toHaveURL(/#scanners$/);
-  for (const name of ["URL check", "Message check", "Call transcript"]) {
+  for (const name of ["URL check", "Message check", "Call transcript", "Email check", "QR check"]) {
     await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
   }
 
