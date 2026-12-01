@@ -1,5 +1,9 @@
+/.cache/
+/.vercel/
+/frontend/dist/
+/frontend/node_modules/
+/backend/feeds/
 __pycache__/
-*.py[cod]
-.venv/
 .env
-.DS_Store
+.env.*
+!.env.example

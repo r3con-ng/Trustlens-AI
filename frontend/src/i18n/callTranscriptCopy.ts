@@ -1,0 +1,51 @@
+import type { Language } from "./landingCopy";
+import { sharedTextReportCopy, type ScanFormCopy, type TextScanReportCopy } from "./scanCopy";
+
+export const callTranscriptCopy = {
+  en: {
+    ...sharedTextReportCopy.en,
+    intro: "Check what was said on a call for threats, demands for money, or other pressure tactics. This check can’t verify who was on the call.",
+    formHeading: "Check a transcript",
+    label: "Written call transcript",
+    placeholder: "Paste what was said on the call…",
+    help: "Text only, up to 10,000 characters. Remove names, phone numbers, and one-time codes before submitting.",
+    privacy: "TrustLens checks the text you send without storing it, opening its links, or sharing it with other services.",
+    submit: "Check transcript",
+    loading: "Checking the transcript…",
+    waiting: "Submit a transcript to see the warning signs and what you can verify.",
+    assessment: { suspicious: "Suspicious wording", inconclusive: "Inconclusive" },
+    evidence: "Evidence in the transcript",
+    noEvidence: "The wording checks found no common warning signs in the transcript.",
+    links: "Embedded links",
+    errors: {
+      transcript_required: "Enter a written call transcript to check.",
+      transcript_too_long: "Enter a transcript of 10,000 characters or fewer.",
+      request_too_large: "The submission is too large. Try a shorter transcript.",
+      invalid_request: "The scanner couldn’t read the request. Please try again.",
+      service_unavailable: "The transcript scanner is temporarily unavailable. Try again in a moment.",
+    },
+  },
+  hi: {
+    ...sharedTextReportCopy.hi,
+    intro: "कॉल की लिखित बातचीत में धमकी, पैसे की माँग या दबाव के दूसरे संकेत देखें। इस जाँच से कॉल करने वाले की पहचान की पुष्टि नहीं होती।",
+    formHeading: "लिखित बातचीत की जाँच करें",
+    label: "कॉल का टेक्स्ट",
+    placeholder: "कॉल पर कही गई बातें यहाँ पेस्ट करें…",
+    help: "सिर्फ़ टेक्स्ट, अधिकतम 10,000 वर्ण। भेजने से पहले नाम, फ़ोन नंबर और OTP हटा दें।",
+    privacy: "TrustLens इस टेक्स्ट की जाँच करता है। इसे सहेजा नहीं जाता, इसमें दिए लिंक नहीं खोले जाते और टेक्स्ट किसी दूसरी सेवा को नहीं भेजा जाता।",
+    submit: "बातचीत जाँचें",
+    loading: "लिखित बातचीत की जाँच हो रही है…",
+    waiting: "चेतावनी के संकेत और क्या सत्यापित करना है, यह देखने के लिए बातचीत का टेक्स्ट भेजें।",
+    assessment: { suspicious: "बातचीत में संदिग्ध संकेत", inconclusive: "पक्का नतीजा नहीं" },
+    evidence: "लिखित बातचीत में मिले संकेत",
+    noEvidence: "लिखित बातचीत में कोई आम चेतावनी संकेत नहीं मिला।",
+    links: "बातचीत में दिए लिंक",
+    errors: {
+      transcript_required: "जाँच के लिए कॉल का टेक्स्ट भरें।",
+      transcript_too_long: "10,000 वर्णों तक का टेक्स्ट भरें।",
+      request_too_large: "भेजी गई सामग्री बहुत लंबी है। छोटा टेक्स्ट डालकर फिर कोशिश करें।",
+      invalid_request: "स्कैनर अनुरोध पढ़ नहीं पाया। फिर कोशिश करें।",
+      service_unavailable: "कॉल के टेक्स्ट की जाँच अभी उपलब्ध नहीं है। थोड़ी देर में फिर कोशिश करें।",
+    },
+  },
+} satisfies Record<Language, ScanFormCopy & TextScanReportCopy>;

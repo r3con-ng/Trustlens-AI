@@ -1,0 +1,264 @@
+{
+  "url": {
+    "version": "0.1.0",
+    "dataset_sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a",
+    "seed": 20261201,
+    "groups": {
+      "train": 125376,
+      "validation": 25064,
+      "test": 25065
+    },
+    "rows": {
+      "train": 167628,
+      "validation": 33526,
+      "test": 33527
+    },
+    "test": {
+      "samples": 33527,
+      "positives": 14262,
+      "tn": 19158,
+      "fp": 107,
+      "fn": 59,
+      "tp": 14203,
+      "precision": 0.9925,
+      "recall": 0.9959,
+      "f1": 0.9942,
+      "false_positive_rate": 0.0056,
+      "false_negative_rate": 0.0041,
+      "average_precision": 0.9988,
+      "brier": 0.0023,
+      "ece_10_bins": 0.0005
+    },
+    "rule_baseline": {
+      "samples": 33527,
+      "positives": 14262,
+      "tn": 19265,
+      "fp": 0,
+      "fn": 14259,
+      "tp": 3,
+      "precision": 1.0,
+      "recall": 0.0002,
+      "f1": 0.0004,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.9998
+    },
+    "validation_passed": true,
+    "same_source_gate_passed": true,
+    "later_source_transfer": {
+      "samples": 61092,
+      "positives": 10633,
+      "tn": 146,
+      "fp": 50313,
+      "fn": 219,
+      "tp": 10414,
+      "precision": 0.1715,
+      "recall": 0.9794,
+      "f1": 0.2919,
+      "false_positive_rate": 0.9971,
+      "false_negative_rate": 0.0206,
+      "dataset_sha256": "fccce1a99282b3cd8a1fe08fa83350fe44f7afc4c8889a6d0a94ef9c4d7897e3",
+      "rows_with_overlapping_domain_excluded": 73996
+    },
+    "synthetic_hard_negatives": {
+      "samples": 12,
+      "positives": 0,
+      "tn": 0,
+      "fp": 12,
+      "fn": 0,
+      "tp": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 1.0,
+      "false_negative_rate": 0.0
+    }
+  },
+  "message": {
+    "version": "0.1.0",
+    "dataset_sha256": "9bbf3188fdad81495d8e82825648b9b63b53fc86841a3d26c02629990b233cc3",
+    "seed": 20261201,
+    "groups": {
+      "train": 3757,
+      "validation": 754,
+      "test": 661
+    },
+    "rows": {
+      "train": 3977,
+      "validation": 795,
+      "test": 889
+    },
+    "test": {
+      "samples": 889,
+      "positives": 141,
+      "tn": 734,
+      "fp": 14,
+      "fn": 24,
+      "tp": 117,
+      "precision": 0.8931,
+      "recall": 0.8298,
+      "f1": 0.8603,
+      "false_positive_rate": 0.0187,
+      "false_negative_rate": 0.1702,
+      "average_precision": 0.9522,
+      "brier": 0.0291,
+      "ece_10_bins": 0.0128
+    },
+    "rule_baseline": {
+      "samples": 889,
+      "positives": 141,
+      "tn": 748,
+      "fp": 0,
+      "fn": 141,
+      "tp": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 1.0
+    },
+    "validation_passed": true,
+    "same_source_gate_passed": true,
+    "test_by_estimated_language": {
+      "en": {
+        "samples": 625,
+        "positives": 134,
+        "tn": 480,
+        "fp": 11,
+        "fn": 19,
+        "tp": 115,
+        "precision": 0.9127,
+        "recall": 0.8582,
+        "f1": 0.8846,
+        "false_positive_rate": 0.0224,
+        "false_negative_rate": 0.1418
+      },
+      "unknown": {
+        "samples": 264,
+        "positives": 7,
+        "tn": 254,
+        "fp": 3,
+        "fn": 5,
+        "tp": 2,
+        "precision": 0.4,
+        "recall": 0.2857,
+        "f1": 0.3333,
+        "false_positive_rate": 0.0117,
+        "false_negative_rate": 0.7143
+      }
+    },
+    "synthetic_language_audit": {
+      "en": {
+        "model": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 3,
+          "tp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 1.0
+        },
+        "rules": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 0,
+          "tp": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        }
+      },
+      "hi": {
+        "model": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 3,
+          "tp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 1.0
+        },
+        "rules": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 0,
+          "tp": 3,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0
+        }
+      },
+      "hinglish": {
+        "model": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 3,
+          "tp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 1.0
+        },
+        "rules": {
+          "samples": 6,
+          "positives": 3,
+          "tn": 3,
+          "fp": 0,
+          "fn": 1,
+          "tp": 2,
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1": 0.8,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.3333
+        }
+      },
+      "mixed": {
+        "model": {
+          "samples": 4,
+          "positives": 2,
+          "tn": 2,
+          "fp": 0,
+          "fn": 2,
+          "tp": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 1.0
+        },
+        "rules": {
+          "samples": 4,
+          "positives": 2,
+          "tn": 2,
+          "fp": 0,
+          "fn": 1,
+          "tp": 1,
+          "precision": 1.0,
+          "recall": 0.5,
+          "f1": 0.6667,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.5
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,147 @@
+import csv
+import socket
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from backend.app.main import app
+
+pytestmark = pytest.mark.anyio
+SCAN_PATH = "/api/v1/analyze/url"
+LISTED_URL = "https://files.example/Release?ref=private%2Fref"
+
+
+@asynccontextmanager
+async def urlhaus_client():
+    async with app.router.lifespan_context(app) as state:
+        async def app_with_state(scope, receive, send):
+            await app({**scope, "state": state.copy()}, receive, send)
+
+        async with AsyncClient(transport=ASGITransport(app=app_with_state), base_url="http://testserver") as session:
+            yield session
+
+
+def write_feed(path: Path, updated_at: datetime) -> None:
+    with path.open("w", encoding="utf-8", newline="") as feed:
+        feed.write("# abuse.ch URLhaus Database Dump (CSV)\n")
+        feed.write(f"# Last updated: {updated_at:%Y-%m-%d %H:%M:%S} (UTC)\n")
+        feed.write("# id,dateadded,url,url_status,last_online,threat,tags,urlhaus_link,reporter\n")
+        writer = csv.writer(feed, quoting=csv.QUOTE_ALL)
+        for identifier, url in enumerate((LISTED_URL, "https://other.example/"), start=1):
+            writer.writerow([
+                identifier, f"{updated_at:%Y-%m-%d %H:%M:%S}", url, "offline", "",
+                "malware_download", "example,test", "provider-reference", "fixture",
+            ])
+
+
+@pytest.fixture
+def fresh_feed(tmp_path, monkeypatch):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_feed(path, updated_at)
+    monkeypatch.setenv("TRUSTLENS_URLHAUS_CSV", str(path))
+    return updated_at
+
+
+async def test_urlhaus_match_is_local_evidence_and_does_not_expose_url_details(fresh_feed, monkeypatch):
+    def unexpected_network(*_args, **_kwargs):
+        pytest.fail("URLhaus reputation must not resolve or connect to any host during a scan")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unexpected_network)
+    monkeypatch.setattr(socket, "create_connection", unexpected_network)
+    async with urlhaus_client() as client:
+        capabilities = await client.get("/api/v1/capabilities")
+        assert capabilities.json()["providers"] == ["urlhaus"]
+        response = await client.post(SCAN_PATH, json={
+            "url": "  HTTPS://FILES.EXAMPLE:443/Release?ref=private%2Fref#private-fragment  ",
+        })
+        root_match = await client.post(SCAN_PATH, json={"url": "Other.Example"})
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["target"] == {"hostname": "files.example", "port": 443}
+    assert report["assessment"] == "suspicious"
+    assert report["threat_categories"] == ["malware_distribution"]
+    assert report["risk_score"] is report["confidence"] is None
+    assert [(item["name"], item["source"]) for item in report["indicators"]] == [("urlhaus_match", "urlhaus")]
+    assert report["intelligence"] == {
+        "status": "match", "sources": ["urlhaus"], "feed_updated_at": fresh_feed.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    check = next(check for check in report["checks"] if check["name"] == "reputation")
+    assert check["status"] == "completed"
+    assert check["title"]["en"] == "URLhaus reputation"
+    assert all(f"{fresh_feed:%Y-%m-%d %H:%M:%S UTC}" in detail for detail in check["detail"].values())
+    assert all(value not in response.text for value in ("private%2Fref", "private-fragment", "/Release", "provider-reference"))
+    assert root_match.json()["intelligence"]["status"] == "match"
+
+
+async def test_urlhaus_no_match_does_not_cover_other_resources_on_same_host(fresh_feed):
+    async with urlhaus_client() as client:
+        for url in (
+            LISTED_URL.replace("https://", "http://"),
+            LISTED_URL.replace(".example/", ".example./"),
+            LISTED_URL.replace("/Release", "/release"),
+            LISTED_URL.replace("%2F", "/"),
+            "https://files.example/Release",
+            "https://other.example/?",
+        ):
+            response = await client.post(SCAN_PATH, json={"url": url})
+            assert response.status_code == 200
+            report = response.json()
+            assert report["intelligence"]["status"] == "no_match", url
+            assert report["assessment"] == "inconclusive"
+            assert "urlhaus_match" not in {item["name"] for item in report["indicators"]}
+
+        with_credentials = await client.post(SCAN_PATH, json={
+            "url": LISTED_URL.replace("files.example", "user:private-password@files.example"),
+        })
+        assert with_credentials.json()["intelligence"]["status"] == "no_match"
+        assert with_credentials.json()["assessment"] == "suspicious"
+        assert "private-password" not in with_credentials.text
+
+
+@pytest.mark.parametrize("feed_state", ["missing", "malformed", "stale", "future"])
+async def test_unusable_urlhaus_snapshot_falls_back_to_address_rules(feed_state, tmp_path, monkeypatch):
+    path = tmp_path / "recent.csv"
+    monkeypatch.setenv("TRUSTLENS_URLHAUS_CSV", str(path))
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    expected_timestamp = None
+    if feed_state == "malformed":
+        write_feed(path, updated_at)
+        with path.open("a", encoding="utf-8") as feed:
+            feed.write('"3","incomplete row')
+    elif feed_state in {"stale", "future"}:
+        updated_at += timedelta(hours=-25 if feed_state == "stale" else 1)
+        write_feed(path, updated_at)
+        expected_timestamp = updated_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    async with urlhaus_client() as client:
+        response = await client.post(SCAN_PATH, json={"url": LISTED_URL})
+        rule_result = await client.post(SCAN_PATH, json={"url": "http://192.0.2.10/payment"})
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["assessment"] == "inconclusive"
+    assert report["indicators"] == []
+    assert report["intelligence"] == {
+        "status": "unavailable", "sources": ["urlhaus"], "feed_updated_at": expected_timestamp,
+    }
+    assert next(check for check in report["checks"] if check["name"] == "reputation")["status"] == "not_available"
+    assert rule_result.json()["assessment"] == "suspicious"
+
+
+async def test_current_urlhaus_snapshot_contributes_embedded_link_evidence(fresh_feed):
+    async with urlhaus_client() as client:
+        for slug, field in (("message", "text"), ("call-transcript", "transcript"), ("email", "email")):
+            response = await client.post(f"/api/v1/analyze/{slug}", json={field: f"Here is the link: {LISTED_URL}"})
+            assert response.status_code == 200
+            report = response.json()
+            assert report["intelligence"]["status"] == "match"
+            assert report["assessment"] == "suspicious"
+            assert report["embedded_urls"][0]["indicators"][-1]["source"] == "urlhaus"
+        summary = (await client.get("/api/v1/intel/summary")).json()
+        assert summary["status"] == "current"
+        assert summary["listed_urls"] > 0

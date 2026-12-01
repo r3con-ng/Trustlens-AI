@@ -1,0 +1,121 @@
+import asyncio
+import hashlib
+import logging
+import re
+from contextlib import asynccontextmanager
+from datetime import timedelta
+
+from psycopg import Error
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
+
+from .api.schemas import FeedbackRequest, SavedScanItem, ScanReport, TextScanReport
+
+RETENTION = timedelta(days=30)
+MAX_REPORTS = 50
+KEY = re.compile(r"Bearer ([0-9a-f]{64})", flags=re.IGNORECASE | re.ASCII)
+logger = logging.getLogger(__name__)
+# Psycopg pool errors may include a connection string or the database's host or role name.
+logging.getLogger("psycopg.pool").setLevel(logging.CRITICAL)
+
+
+class HistoryUnavailable(Exception):
+    pass
+
+
+def owner_digest(authorization: str | None) -> str | None:
+    match = KEY.fullmatch(authorization or "")
+    return hashlib.sha256(bytes.fromhex(match[1])).hexdigest() if match else None
+
+
+class History:
+    def __init__(self, dsn: str, *, require_tls: bool) -> None:
+        settings = conninfo_to_dict(dsn)
+        options = {"connect_timeout": 2, "application_name": "trustlens", "row_factory": dict_row, "prepare_threshold": None}
+        if require_tls:
+            options["sslmode"] = "verify-full"
+            options["sslrootcert"] = settings.get("sslrootcert", "system")
+        self.pool = AsyncConnectionPool(dsn, kwargs=options, open=False, min_size=0, max_size=4, timeout=1, name="trustlens")
+
+    @asynccontextmanager
+    async def connection(self, owner: str | None = None):
+        try:
+            async with asyncio.timeout(3), self.pool.connection() as connection:
+                await connection.execute("SET LOCAL statement_timeout = '1500ms'")
+                if owner is not None:
+                    await connection.execute("SELECT set_config('trustlens.owner', %s, true)", (owner,))
+                yield connection
+        except (Error, TimeoutError):
+            logger.warning("TrustLens history transaction failed.")
+            raise HistoryUnavailable from None
+
+    async def save(self, owner: str, report: ScanReport) -> None:
+        # The base report has no sender, destination, embedded links, or submitted content.
+        safe_report = report.model_dump(mode="json", include=set(ScanReport.model_fields) - {"history_status"})
+        if isinstance(report, TextScanReport):
+            included = {item.name for item in report.indicators}
+            for link in report.embedded_urls:
+                for item in link.indicators:
+                    if item.name not in included:
+                        safe_report["indicators"].append(item.model_dump(mode="json"))
+                        included.add(item.name)
+        async with self.connection(owner) as connection:
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (owner,))
+            await connection.execute(
+                """INSERT INTO public.trustlens_scan_reports (scan_id, owner_digest, created_at, expires_at, report)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (report.scan_id, owner, report.created_at, report.created_at + RETENTION, Jsonb(safe_report)),
+            )
+            await connection.execute(
+                """DELETE FROM public.trustlens_scan_reports WHERE scan_id IN (
+                    SELECT scan_id FROM public.trustlens_scan_reports WHERE owner_digest = %s
+                    ORDER BY created_at DESC, scan_id DESC OFFSET %s
+                )""", (owner, MAX_REPORTS),
+            )
+
+    async def list(self, owner: str) -> list[SavedScanItem]:
+        async with self.connection(owner) as connection:
+            rows = await connection.execute(
+                """SELECT scan_id, created_at, report->>'scan_type' AS scan_type, report->>'assessment' AS assessment
+                   FROM public.trustlens_scan_reports WHERE owner_digest = %s AND expires_at > now()
+                   ORDER BY created_at DESC, scan_id DESC LIMIT %s""", (owner, MAX_REPORTS),
+            )
+            return [SavedScanItem.model_validate(row) for row in await rows.fetchall()]
+
+    async def get(self, owner: str, scan_id: str) -> ScanReport | None:
+        async with self.connection(owner) as connection:
+            cursor = await connection.execute(
+                "SELECT report FROM public.trustlens_scan_reports WHERE owner_digest = %s AND scan_id = %s AND expires_at > now()",
+                (owner, scan_id),
+            )
+            row = await cursor.fetchone()
+            return ScanReport.model_validate(row["report"]) if row else None
+
+    async def delete(self, owner: str, scan_id: str | None = None) -> None:
+        async with self.connection(owner) as connection:
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (owner,))
+            if scan_id is None:
+                await connection.execute("DELETE FROM public.trustlens_scan_reports WHERE owner_digest = %s", (owner,))
+            else:
+                await connection.execute(
+                    "DELETE FROM public.trustlens_scan_reports WHERE owner_digest = %s AND scan_id = %s", (owner, scan_id),
+                )
+
+    async def feedback(self, owner: str, feedback: FeedbackRequest) -> bool:
+        async with self.connection(owner) as connection:
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (owner,))
+            result = await connection.execute(
+                """INSERT INTO public.trustlens_feedback (scan_id, verdict)
+                   SELECT scan_id, %s FROM public.trustlens_scan_reports
+                   WHERE owner_digest = %s AND scan_id = %s AND expires_at > now()
+                   ON CONFLICT (scan_id) DO UPDATE
+                   SET verdict = EXCLUDED.verdict, review_status = 'pending', updated_at = now()""",
+                (feedback.verdict, owner, feedback.scan_id),
+            )
+            return result.rowcount == 1
+
+    async def purge_expired(self) -> None:
+        async with self.connection() as connection:
+            await connection.execute("SELECT public.trustlens_purge_expired()")
