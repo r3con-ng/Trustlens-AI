@@ -2,6 +2,7 @@ import csv
 import socket
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,27 @@ def write_feed(path: Path, updated_at: datetime) -> None:
                 identifier, f"{updated_at:%Y-%m-%d %H:%M:%S}", url, "offline", "",
                 "malware_download", "example,test", "provider-reference", "fixture",
             ])
+
+
+def write_provider_feed(path: Path, updated_at: datetime) -> None:
+    """Mirror the provider's download exactly: '# fill' banners, quoted fields, and CRLF rows."""
+    banner = "#" * 80
+    rows = [["id", "dateadded", "url", "url_status", "last_online", "threat", "tags", "urlhaus_link", "reporter"]]
+    for identifier, url in enumerate((LISTED_URL, "https://other.example/"), start=1):
+        rows.append([
+            identifier, f"{updated_at:%Y-%m-%d %H:%M:%S}", url, "offline", "",
+            "malware_download", "example,test", "provider-reference", "fixture",
+        ])
+    lines = [
+        f"# abuse.ch URLhaus Database Dump (CSV) {banner}"[:80],
+        f"# Last updated: {updated_at:%Y-%m-%d %H:%M:%S} (UTC) {banner}"[:80],
+        f"# {','.join(rows[0])} {banner}"[:80],
+    ]
+    for row in rows[1:]:
+        buffer = StringIO()
+        csv.writer(buffer, quoting=csv.QUOTE_ALL, lineterminator="\r\n").writerow(row)
+        lines.append(buffer.getvalue().rstrip("\r\n"))
+    path.write_bytes("\r\n".join(lines).encode() + b"\r\n")
 
 
 @pytest.fixture
@@ -150,6 +172,20 @@ async def test_current_urlhaus_snapshot_contributes_embedded_link_evidence(fresh
         summary = (await client.get("/api/v1/intel/summary")).json()
         assert summary["status"] == "current"
         assert summary["listed_urls"] > 0
+
+
+def test_provider_padded_dump_is_parsed(tmp_path):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_provider_feed(path, updated_at)
+
+    feed = load_urlhaus_feed_bytes(path.read_bytes())
+    now = datetime.now(UTC)
+
+    assert feed.updated_at == updated_at and feed.count == 2
+    assert feed.lookup(parse_url(LISTED_URL).lookup_key, now).status == "match"
+    assert feed.lookup(parse_url("https://other.example/").lookup_key, now).status == "match"
+    assert feed.lookup(parse_url("https://files.example/other").lookup_key, now).status == "no_match"
 
 
 def test_compact_snapshot_round_trip_keeps_exact_matches(tmp_path):

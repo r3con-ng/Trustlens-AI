@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import StringIO
@@ -19,7 +20,7 @@ from ..engines.url_parser import SCHEME, InvalidUrl, parse_url
 MAX_FEED_BYTES = 128 * 1024 * 1024
 MAX_FEED_AGE = timedelta(hours=24)
 MAX_CLOCK_SKEW = timedelta(minutes=5)
-UPDATED_HEADER = "# Last updated:"
+UPDATED_PATTERN = re.compile(r"^#+\s*Last updated:\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*\(UTC\)")
 EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports"
 DIGEST_BYTES = 16
 logger = logging.getLogger(__name__)
@@ -179,13 +180,15 @@ def _provider_message(body: bytes, auth_key: str) -> str:
 def _read_feed(source: TextIO) -> UrlhausFeed:
     updated_at = None
     for line in source:
-        if line.startswith(UPDATED_HEADER):
-            timestamp = line.removeprefix(UPDATED_HEADER).strip().removesuffix(" (UTC)").removesuffix(" UTC")
-            updated_at = datetime.strptime(timestamp, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+        line = line.rstrip("\r\n")
+        updated = UPDATED_PATTERN.match(line)
+        if updated:
+            updated_at = datetime.strptime(updated[1], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
 
         header = line.removeprefix("#").lstrip()
         if header.startswith(("id,", '"id",')):
-            fields = next(csv.reader([header], skipinitialspace=True, strict=True))
+            # Banner lines are padded with '#' to a fixed width, so drop the trailing fill.
+            fields = next(csv.reader([header.rstrip("# ")], skipinitialspace=True, strict=True))
             break
         if line.strip() and not line.startswith("#"):
             raise ValueError("Expected URLhaus CSV header")
