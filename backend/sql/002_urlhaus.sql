@@ -1,7 +1,7 @@
 BEGIN;
 
 -- A single, replaceable URLhaus snapshot shared by warm function instances.
--- Values are sorted 16-byte keyed digests, not the provider's raw URLs.
+-- Values are sorted 16-byte digests, not the provider's raw URLs.
 CREATE TABLE IF NOT EXISTS public.trustlens_feed_snapshots (
     source text PRIMARY KEY CHECK (source IN ('urlhaus')),
     updated_at timestamptz NOT NULL,
