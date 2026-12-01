@@ -36,36 +36,48 @@ class OpenRouter:
 
     @property
     def models(self) -> list[str]:
-        """Ordered fallbacks; OpenRouter tries each in turn until one answers."""
+        """Ordered fallbacks; TrustLens asks each in turn until one answers."""
         return [name for name in (part.strip() for part in self.model.split(",")) if name]
 
-    async def prioritize(self, evidence: list[dict[str, str]], *, transport: httpx.AsyncBaseTransport | None = None) -> list[str]:
-        async with asyncio.timeout(6), httpx.AsyncClient(transport=transport, timeout=5, trust_env=False) as client:
-            async with client.stream(
-                "POST", ENDPOINT, headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
-                json={
-                    **({"model": self.model} if len(self.models) == 1 else {"models": self.models}),
-                    "max_tokens": 180, "temperature": 0,
-                    "response_format": {"type": "json_object"},
-                    "provider": {"data_collection": "deny"},
-                    "messages": [
-                        {"role": "system", "content": SYSTEM_PROMPT},
-                        {"role": "user", "content": json.dumps(evidence, separators=(",", ":"))},
-                    ],
-                },
-            ) as response:
-                response.raise_for_status()
-                body = bytearray()
-                async for chunk in response.aiter_bytes(4096):
-                    body.extend(chunk)
-                    if len(body) > MAX_RESPONSE_BYTES:
-                        raise ValueError("Explanation response too large")
-        content = json.loads(body)["choices"][0]["message"]["content"]
+    async def _ask(self, client: httpx.AsyncClient, model: str, evidence: list[dict[str, str]]) -> list[str]:
+        async with client.stream(
+            "POST", ENDPOINT, headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
+            json={
+                "model": model, "max_tokens": 180, "temperature": 0,
+                "response_format": {"type": "json_object"},
+                "provider": {"data_collection": "deny"},
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(evidence, separators=(",", ":"))},
+                ],
+            },
+        ) as response:
+            response.raise_for_status()
+            body = bytearray()
+            async for chunk in response.aiter_bytes(4096):
+                body.extend(chunk)
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise ValueError("Explanation response too large")
+        try:
+            content = json.loads(body)["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            # A truncated or empty completion arrives with a 200 and no usable content.
+            raise ValueError(f"Unusable completion from {model}") from exc
         result = ExplanationPlan.model_validate_json(content)
         allowed = {item["code"] for item in evidence}
         if not set(result.priorities) <= allowed or len(set(result.priorities)) != len(result.priorities):
             raise ValueError("Explanation referenced unknown or duplicate evidence")
         return result.priorities
+
+    async def prioritize(self, evidence: list[dict[str, str]], *, transport: httpx.AsyncBaseTransport | None = None) -> tuple[str, list[str]]:
+        failure: Exception | None = None
+        async with asyncio.timeout(7), httpx.AsyncClient(transport=transport, timeout=4, trust_env=False) as client:
+            for model in self.models:
+                try:
+                    return model, await self._ask(client, model, evidence)
+                except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+                    failure = exc
+        raise failure or ValueError("No OpenRouter model is configured")
 
 
 def explanation_unavailable() -> Check:
@@ -93,19 +105,20 @@ async def explain_report(report: ScanReport, provider: OpenRouter, *, limiter: R
     request = [{"code": indicator.name, "source": indicator.source, "severity": indicator.severity}
                for indicator in indicators_by_code.values()]
     try:
-        priorities = await provider.prioritize(request)
+        model_used, priorities = await provider.prioritize(request)
         titles = [indicators_by_code[code].title for code in priorities]
         detail = text(
-            f"Review first: {', '.join(item.en for item in titles)}. Model: {provider.models[0]} ({PROMPT_VERSION}).",
-            f"पहले देखें: {', '.join(item.hi for item in titles)}। मॉडल: {provider.models[0]} ({PROMPT_VERSION})।",
+            f"Review first: {', '.join(item.en for item in titles)}. Model: {model_used} ({PROMPT_VERSION}).",
+            f"पहले देखें: {', '.join(item.hi for item in titles)}। मॉडल: {model_used} ({PROMPT_VERSION})।",
         )
     except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
-        # The provider message never includes submitted content; truncate it for privacy and log size.
-        reason = str(exc).strip().splitlines()[0][:160] if str(exc).strip() else ""
+        # Provider messages never echo submitted content; truncate them for privacy and log size.
+        detail = getattr(getattr(exc, "response", None), "text", "") or str(exc)
+        detail = detail.strip().splitlines()[0][:200] if detail.strip() else ""
         logger.warning(json.dumps({
             "event": "explanation_unavailable", "error_type": type(exc).__name__,
-            "provider_status": status, "provider_detail": reason, "model": provider.model,
+            "provider_status": status, "provider_detail": detail, "models": provider.models,
         }))
         report.checks.append(explanation_unavailable())
     else:

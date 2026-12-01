@@ -99,7 +99,7 @@ async def test_explanation_budget_skips_reports_with_too_few_findings(mock_openr
     assert calls == EXPLANATION_LIMIT
 
 
-async def test_multiple_models_are_sent_as_ordered_fallbacks(running_client, monkeypatch):
+async def test_multiple_models_are_tried_in_order_until_one_answers(running_client, monkeypatch):
     session, state = running_client
     state["explanations"] = OpenRouter("free/one:free,free/two:free", "test-provider-key")
     payloads = []
@@ -107,6 +107,8 @@ async def test_multiple_models_are_sent_as_ordered_fallbacks(running_client, mon
 
     def handler(request):
         payloads.append(json.loads(request.content))
+        if len(payloads) == 1:
+            return httpx.Response(429, json={"error": {"message": "rate limited"}})
         return httpx.Response(200, json={"choices": [{"message": {"content": '{"priorities":["unencrypted_connection"]}'}}]})
 
     async def request(self, evidence, *, transport=None):
@@ -115,9 +117,9 @@ async def test_multiple_models_are_sent_as_ordered_fallbacks(running_client, mon
     monkeypatch.setattr(OpenRouter, "prioritize", request)
     report = (await session.post(SCAN_URL, json=EXAMPLE)).json()
     assert explanation_check(report)["status"] == "completed"
-    assert payloads[0]["models"] == ["free/one:free", "free/two:free"] and "model" not in payloads[0]
-    assert payloads[0]["provider"] == {"data_collection": "deny"}
-    assert "free/one:free" in explanation_check(report)["detail"]["en"]
+    assert [body["model"] for body in payloads] == ["free/one:free", "free/two:free"]
+    assert all("models" not in body and body["provider"] == {"data_collection": "deny"} for body in payloads)
+    assert "free/two:free" in explanation_check(report)["detail"]["en"]
 
 
 async def test_ip_and_history_limits_return_retry_after(running_client, monkeypatch):
