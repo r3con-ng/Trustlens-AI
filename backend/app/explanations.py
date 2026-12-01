@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Annotated
 
@@ -11,6 +12,7 @@ from .api.schemas import Check, ScanReport, TextScanReport
 from .engines.evidence import text
 from .limits import RequestLimits
 
+logger = logging.getLogger(__name__)
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 PROMPT_VERSION = "evidence-order-1"
 MAX_RESPONSE_BYTES = 16 * 1024
@@ -91,7 +93,14 @@ async def explain_report(report: ScanReport, provider: OpenRouter, *, limiter: R
             f"Review first: {', '.join(item.en for item in titles)}. Model: {provider.model} ({PROMPT_VERSION}).",
             f"पहले देखें: {', '.join(item.hi for item in titles)}। मॉडल: {provider.model} ({PROMPT_VERSION})।",
         )
-    except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError):
+    except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        # The provider message never includes submitted content; truncate it for privacy and log size.
+        reason = str(exc).strip().splitlines()[0][:160] if str(exc).strip() else ""
+        logger.warning(json.dumps({
+            "event": "explanation_unavailable", "error_type": type(exc).__name__,
+            "provider_status": status, "provider_detail": reason, "model": provider.model,
+        }))
         report.checks.append(explanation_unavailable())
     else:
         report.checks.append(Check(name="evidence_explanation", title=TITLE, status="completed", detail=detail))
