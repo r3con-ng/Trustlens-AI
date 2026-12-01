@@ -69,6 +69,7 @@ class FeedState:
     """Mutable holder so a cron refresh can replace the feed for later requests."""
 
     feed: UrlhausFeed | None = None
+    retry_at: float = 0.0
 
 
 def build_feed(updated_at: datetime, urls: set[str] | frozenset[str]) -> UrlhausFeed:

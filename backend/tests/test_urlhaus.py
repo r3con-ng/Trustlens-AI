@@ -10,8 +10,9 @@ from httpx import ASGITransport, AsyncClient, MockTransport, Response
 
 from backend.app.api import routes as routes_module
 from backend.app.engines.url_parser import parse_url
+from backend.app.history import HistoryUnavailable
 from backend.app.intelligence.urlhaus import (
-    FeedError, FeedState, download_urlhaus_feed, feed_from_snapshot, load_urlhaus_feed_bytes,
+    FeedError, FeedState, build_feed, download_urlhaus_feed, feed_from_snapshot, load_urlhaus_feed_bytes,
 )
 from backend.app.main import app
 
@@ -281,6 +282,50 @@ async def test_refresh_endpoint_downloads_and_replaces_the_snapshot(tmp_path, mo
             "source": "urlhaus", "status": "current",
             "feed_updated_at": updated_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "listed_urls": 2,
         }
+
+
+class SnapshotHistory:
+    def __init__(self, snapshot):
+        self.snapshot = snapshot
+        self.calls = 0
+
+    async def load_feed(self):
+        self.calls += 1
+        if isinstance(self.snapshot, Exception):
+            raise self.snapshot
+        return self.snapshot
+
+
+async def test_stale_in_memory_feed_reloads_from_the_database():
+    now = datetime.now(UTC).replace(microsecond=0)
+    listed = build_feed(now, {LISTED_URL})
+    stale = build_feed(now - timedelta(hours=30), {LISTED_URL})
+    store = FeedState(stale)
+    history = SnapshotHistory((listed.updated_at, listed.digests, listed.count))
+
+    async with state_client({"urlhaus": store, "history": history}) as client:
+        summary = (await client.get("/api/v1/intelligence/summary")).json()
+        report = (await client.post(SCAN_PATH, json={"url": LISTED_URL})).json()
+
+    assert history.calls == 1
+    assert summary["status"] == "current" and summary["listed_urls"] == 1
+    assert report["intelligence"]["status"] == "match"
+    assert store.retry_at == 0.0
+
+
+async def test_failed_reload_backs_off_between_scans():
+    stale = build_feed(datetime.now(UTC) - timedelta(hours=30), {LISTED_URL})
+    store = FeedState(stale)
+    history = SnapshotHistory(HistoryUnavailable())
+
+    async with state_client({"urlhaus": store, "history": history}) as client:
+        first = (await client.post(SCAN_PATH, json={"url": LISTED_URL})).json()
+        second = (await client.post(SCAN_PATH, json={"url": LISTED_URL})).json()
+
+    assert history.calls == 1
+    assert store.retry_at > 0
+    assert first["intelligence"]["status"] == "unavailable"
+    assert second["intelligence"]["status"] == "unavailable"
 
 
 async def test_refresh_failure_keeps_the_previous_snapshot(tmp_path, monkeypatch):

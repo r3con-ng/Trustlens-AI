@@ -1,6 +1,8 @@
+import asyncio
 import json
 import logging
-from time import perf_counter
+from datetime import UTC, datetime
+from time import monotonic, perf_counter
 from typing import TypeVar
 
 from fastapi import Request
@@ -18,18 +20,53 @@ from .engines.url_engine import analyze_parsed_url
 from .engines.url_parser import InvalidUrl, parse_url
 from .explanations import OpenRouter, explain_report, explanation_unavailable
 from .history import History, HistoryUnavailable, owner_digest
-from .intelligence.urlhaus import FeedState, UrlhausFeed
+from .intelligence.urlhaus import FeedState, UrlhausFeed, feed_from_snapshot
 from .limits import RequestLimits
 from .ml.evidence import assess_model
 from .ml.models import Models
 
 ScanInput = UrlScanRequest | MessageScanRequest | CallTranscriptRequest | EmailScanRequest | QrScanRequest
 Service = TypeVar("Service")
+RELOAD_BACKOFF = 300.0
 logger = logging.getLogger("uvicorn.error").getChild("trustlens")
 
 
 def service(request: Request, name: str, default: Service) -> Service:
     return getattr(request.state, name, default)
+
+
+async def active_feed(request: Request) -> UrlhausFeed | None:
+    """Return the in-memory feed, reloading a stale copy from the shared snapshot at most every few minutes."""
+    store: FeedState | None = service(request, "urlhaus", None)
+    if store is None:
+        return None
+    feed = store.feed
+    if feed is not None and feed.is_current(datetime.now(UTC)):
+        return feed
+    now = monotonic()
+    if now < store.retry_at:
+        return feed
+    history: History | None = service(request, "history", None)
+    if history is None:
+        store.retry_at = now + RELOAD_BACKOFF
+        return feed
+    try:
+        async with asyncio.timeout(2):
+            snapshot = await history.load_feed()
+    except (HistoryUnavailable, TimeoutError):
+        store.retry_at = now + RELOAD_BACKOFF
+        return feed
+    if snapshot is None:
+        store.retry_at = now + RELOAD_BACKOFF
+        return feed
+    try:
+        candidate = feed_from_snapshot(*snapshot)
+    except ValueError:
+        store.retry_at = now + RELOAD_BACKOFF
+        return feed
+    store.feed = candidate
+    store.retry_at = 0.0 if candidate.is_current(datetime.now(UTC)) else now + RELOAD_BACKOFF
+    return candidate
 
 
 def history_owner(request: Request) -> str:
@@ -82,8 +119,7 @@ def detect(payload: ScanInput, feed: UrlhausFeed | None, models: Models) -> tupl
 async def run_scan(request: Request, payload: ScanInput) -> ScanReport:
     owner = history_owner(request) if payload.save_report else None
     started = perf_counter()
-    store: FeedState | None = service(request, "urlhaus", None)
-    feed: UrlhausFeed | None = store.feed if store else None
+    feed = await active_feed(request)
     models: Models = service(request, "models", Models())
     report, model_run = await run_in_threadpool(detect, payload, feed, models)
     if payload.explain:

@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Path, Request, Response
 from ..history import History, HistoryUnavailable
 from ..intelligence.urlhaus import FeedState, UrlhausFeed, download_urlhaus_feed, load_urlhaus_feed_bytes
 from ..ml.models import MODEL_NAMES, Models
-from ..orchestrator import history_owner, run_scan, service
+from ..orchestrator import active_feed, history_owner, run_scan, service
 from .errors import api_error
 from .schemas import (
     CallTranscriptReport, CallTranscriptRequest, Capabilities, EmailScanReport, EmailScanRequest,
@@ -61,7 +61,7 @@ async def capabilities(request: Request) -> Capabilities:
 @router.get("/intel/summary", include_in_schema=False)
 @router.get("/intelligence/summary")
 async def intelligence_summary(request: Request) -> IntelligenceSummary:
-    feed = current_feed(request)
+    feed = await active_feed(request)
     if feed is None:
         return IntelligenceSummary(status="not_configured")
     current = feed.is_current(datetime.now(UTC))
