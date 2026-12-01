@@ -20,7 +20,7 @@ from .api.routes import router
 from .api.schemas import ErrorCode
 from .explanations import OpenRouter
 from .history import History, HistoryUnavailable
-from .intelligence.urlhaus import UrlhausFeed, load_urlhaus_feed
+from .intelligence.urlhaus import FeedState, feed_from_snapshot, load_urlhaus_feed
 from .limits import RequestLimits
 from .ml.models import load_models
 
@@ -99,7 +99,7 @@ class ApiRequestMiddleware:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[dict]:
     csv_path = getenv("TRUSTLENS_URLHAUS_CSV")
-    feed: UrlhausFeed | None = load_urlhaus_feed(Path(csv_path)) if csv_path else None
+    feed = None
     models = load_models(getenv("TRUSTLENS_MODELS", "shadow"))
     key, model = getenv("OPENROUTER_API_KEY"), getenv("TRUSTLENS_OPENROUTER_MODEL", "")
     configured = [name.strip() for name in model.split(",")]
@@ -120,9 +120,18 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[dict]:
         except (Error, ValueError):
             logger.warning("Database configuration is invalid; saved reports are disabled.")
             history = None
+    if history is not None:
+        try:
+            snapshot = await history.load_feed()
+            if snapshot:
+                feed = feed_from_snapshot(*snapshot)
+        except (HistoryUnavailable, ValueError):
+            logger.warning("Could not load the saved URLhaus snapshot.")
+    if feed is None and csv_path:
+        feed = load_urlhaus_feed(Path(csv_path))
     try:
         yield {
-            "urlhaus_feed": feed, "models": models, "explanations": provider,
+            "urlhaus": FeedState(feed), "models": models, "explanations": provider,
             "history": history, "limits": RequestLimits(vercel=vercel),
         }
     finally:

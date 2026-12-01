@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from backend.app.api import routes as routes_module
+from backend.app.engines.url_parser import parse_url
+from backend.app.intelligence.urlhaus import FeedState, feed_from_snapshot, load_urlhaus_feed_bytes
 from backend.app.main import app
 
 pytestmark = pytest.mark.anyio
@@ -145,3 +148,93 @@ async def test_current_urlhaus_snapshot_contributes_embedded_link_evidence(fresh
         summary = (await client.get("/api/v1/intel/summary")).json()
         assert summary["status"] == "current"
         assert summary["listed_urls"] > 0
+
+
+def test_compact_snapshot_round_trip_keeps_exact_matches(tmp_path):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_feed(path, updated_at)
+    feed = load_urlhaus_feed_bytes(path.read_bytes())
+    restored = feed_from_snapshot(feed.updated_at, feed.digests, feed.count)
+    now = datetime.now(UTC)
+
+    assert restored.count == 2 and len(restored.digests) == 32
+    assert restored.lookup(parse_url(LISTED_URL).lookup_key, now).status == "match"
+    assert restored.lookup(parse_url("https://other.example/").lookup_key, now).status == "match"
+    assert restored.lookup(parse_url("https://files.example/other").lookup_key, now).status == "no_match"
+    with pytest.raises(ValueError):
+        feed_from_snapshot(updated_at, b"short", 2)
+
+
+class RecordingHistory:
+    def __init__(self):
+        self.saved = None
+
+    async def save_feed(self, updated_at, digests, count):
+        self.saved = (updated_at, digests, count)
+
+
+@asynccontextmanager
+async def state_client(state):
+    async def app_with_state(scope, receive, send):
+        await app({**scope, "state": state}, receive, send)
+
+    async with AsyncClient(transport=ASGITransport(app=app_with_state), base_url="http://testserver") as session:
+        yield session
+
+
+async def test_refresh_endpoint_downloads_and_replaces_the_snapshot(tmp_path, monkeypatch):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_feed(path, updated_at)
+    secret = "cron-test-secret"
+    monkeypatch.setenv("CRON_SECRET", secret)
+    monkeypatch.setenv("URLHAUS_AUTH_KEY", "test-auth-key")
+
+    async def fake_download(key, *, transport=None):
+        assert key == "test-auth-key"
+        return path.read_bytes()
+
+    monkeypatch.setattr(routes_module, "download_urlhaus_feed", fake_download)
+    history = RecordingHistory()
+    store = FeedState()
+    state = {"urlhaus": store, "history": history}
+    auth = {"Authorization": f"Bearer {secret}"}
+    route = "/api/v1/maintenance/refresh-urlhaus"
+
+    async with state_client(state) as client:
+        assert (await client.get(route)).status_code == 404
+        assert (await client.get(route, headers={"Authorization": "Bearer wrong"})).status_code == 404
+        assert (await client.get(route, headers=auth)).status_code == 204
+        assert history.saved is not None and store.feed is not None
+        assert store.feed.updated_at == updated_at
+        summary = (await client.get("/api/v1/intelligence/summary")).json()
+        assert summary == {
+            "source": "urlhaus", "status": "current",
+            "feed_updated_at": updated_at.strftime("%Y-%m-%dT%H:%M:%SZ"), "listed_urls": 2,
+        }
+
+
+async def test_refresh_failure_keeps_the_previous_snapshot(tmp_path, monkeypatch):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_feed(path, updated_at)
+    existing = load_urlhaus_feed_bytes(path.read_bytes())
+    secret = "cron-test-secret"
+    monkeypatch.setenv("CRON_SECRET", secret)
+    monkeypatch.setenv("URLHAUS_AUTH_KEY", "test-auth-key")
+
+    async def failing_download(key, *, transport=None):
+        raise ValueError("unusable feed")
+
+    monkeypatch.setattr(routes_module, "download_urlhaus_feed", failing_download)
+    history = RecordingHistory()
+    store = FeedState(existing)
+    state = {"urlhaus": store, "history": history}
+
+    async with state_client(state) as client:
+        response = await client.get(
+            "/api/v1/maintenance/refresh-urlhaus", headers={"Authorization": f"Bearer {secret}"},
+        )
+    assert response.status_code == 503
+    assert store.feed is existing and history.saved is None

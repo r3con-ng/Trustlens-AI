@@ -1,12 +1,15 @@
+import json
+import logging
 from datetime import UTC, datetime
 from hmac import compare_digest
 from os import getenv
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, HTTPException, Path, Request, Response
 
-from ..history import History
-from ..intelligence.urlhaus import UrlhausFeed
+from ..history import History, HistoryUnavailable
+from ..intelligence.urlhaus import FeedState, UrlhausFeed, download_urlhaus_feed, load_urlhaus_feed_bytes
 from ..ml.models import MODEL_NAMES, Models
 from ..orchestrator import history_owner, run_scan, service
 from .errors import api_error
@@ -24,6 +27,18 @@ ANALYSIS_ERRORS = {
     429: {"model": ErrorResponse, "description": "Request limit reached"},
 }
 ScanId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$", max_length=32)]
+logger = logging.getLogger("uvicorn.error").getChild("trustlens")
+
+
+def current_feed(request: Request) -> UrlhausFeed | None:
+    store: FeedState | None = service(request, "urlhaus", None)
+    return store.feed if store else None
+
+
+def require_cron(request: Request) -> None:
+    secret = getenv("CRON_SECRET")
+    if not secret or not compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(status_code=404)
 
 
 @router.get("/health")
@@ -36,7 +51,7 @@ async def capabilities(request: Request) -> Capabilities:
     models = service(request, "models", Models())
     return Capabilities(
         scanners=["url", "message", "call-transcript", "email", "qr"],
-        providers=["urlhaus"] if service(request, "urlhaus_feed", None) is not None else [],
+        providers=["urlhaus"] if current_feed(request) is not None else [],
         models=[MODEL_NAMES[kind] for kind in models.classifiers],
         history=service(request, "history", None) is not None,
         explanations=service(request, "explanations", None) is not None,
@@ -46,13 +61,13 @@ async def capabilities(request: Request) -> Capabilities:
 @router.get("/intel/summary", include_in_schema=False)
 @router.get("/intelligence/summary")
 async def intelligence_summary(request: Request) -> IntelligenceSummary:
-    feed: UrlhausFeed | None = service(request, "urlhaus_feed", None)
+    feed = current_feed(request)
     if feed is None:
         return IntelligenceSummary(status="not_configured")
     current = feed.is_current(datetime.now(UTC))
     return IntelligenceSummary(
         status="current" if current else "unavailable", feed_updated_at=feed.updated_at,
-        listed_urls=len(feed.urls) if current else None,
+        listed_urls=feed.count if current else None,
     )
 
 
@@ -133,10 +148,32 @@ async def submit_feedback(payload: FeedbackRequest, request: Request) -> Respons
 
 @router.get("/maintenance/purge", status_code=204, include_in_schema=False)
 async def purge_expired(request: Request) -> Response:
-    secret = getenv("CRON_SECRET")
-    if not secret or not compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {secret}".encode()):
-        raise HTTPException(status_code=404)
+    require_cron(request)
     history = service(request, "history", None)
     if history is not None:
         await history.purge_expired()
+    return Response(status_code=204)
+
+
+@router.get("/maintenance/refresh-urlhaus", status_code=204, include_in_schema=False)
+async def refresh_urlhaus(request: Request) -> Response:
+    require_cron(request)
+    key = getenv("URLHAUS_AUTH_KEY")
+    store: FeedState | None = service(request, "urlhaus", None)
+    history: History | None = service(request, "history", None)
+    if not key or store is None or history is None:
+        raise HTTPException(status_code=503)
+    try:
+        feed = load_urlhaus_feed_bytes(await download_urlhaus_feed(key))
+        if feed.updated_at is None:
+            raise ValueError("URLhaus CSV has no timestamp")
+        await history.save_feed(feed.updated_at, feed.digests, feed.count)
+    except (httpx.HTTPError, HistoryUnavailable, TimeoutError, ValueError) as exc:
+        logger.warning(json.dumps({
+            "event": "urlhaus_refresh_failed", "error_type": type(exc).__name__,
+            "provider_status": getattr(getattr(exc, "response", None), "status_code", None),
+        }))
+        raise HTTPException(status_code=503) from None
+    store.feed = feed
+    logger.info(json.dumps({"event": "urlhaus_refresh", "listed_urls": feed.count}))
     return Response(status_code=204)

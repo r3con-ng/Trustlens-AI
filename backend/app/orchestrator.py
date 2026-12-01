@@ -18,7 +18,7 @@ from .engines.url_engine import analyze_parsed_url
 from .engines.url_parser import InvalidUrl, parse_url
 from .explanations import OpenRouter, explain_report, explanation_unavailable
 from .history import History, HistoryUnavailable, owner_digest
-from .intelligence.urlhaus import UrlhausFeed
+from .intelligence.urlhaus import FeedState, UrlhausFeed
 from .limits import RequestLimits
 from .ml.evidence import assess_model
 from .ml.models import Models
@@ -82,7 +82,8 @@ def detect(payload: ScanInput, feed: UrlhausFeed | None, models: Models) -> tupl
 async def run_scan(request: Request, payload: ScanInput) -> ScanReport:
     owner = history_owner(request) if payload.save_report else None
     started = perf_counter()
-    feed: UrlhausFeed | None = service(request, "urlhaus_feed", None)
+    store: FeedState | None = service(request, "urlhaus", None)
+    feed: UrlhausFeed | None = store.feed if store else None
     models: Models = service(request, "models", Models())
     report, model_run = await run_in_threadpool(detect, payload, feed, models)
     if payload.explain:

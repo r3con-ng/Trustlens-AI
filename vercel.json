@@ -9,7 +9,10 @@
       "excludeFiles": "frontend/node_modules/**"
     }
   },
-  "crons": [{ "path": "/api/v1/maintenance/purge", "schedule": "0 3 * * *" }],
+  "crons": [
+    { "path": "/api/v1/maintenance/purge", "schedule": "0 3 * * *" },
+    { "path": "/api/v1/maintenance/refresh-urlhaus", "schedule": "15 4 * * *" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

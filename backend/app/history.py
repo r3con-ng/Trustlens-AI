@@ -3,7 +3,7 @@ import hashlib
 import logging
 import re
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import certifi
 from psycopg import Error
@@ -47,10 +47,10 @@ class History:
         self.pool = AsyncConnectionPool(dsn, kwargs=options, open=False, min_size=0, max_size=4, timeout=pool_timeout, name="trustlens")
 
     @asynccontextmanager
-    async def connection(self, owner: str | None = None):
+    async def connection(self, owner: str | None = None, *, statement_timeout: int = 1500):
         try:
             async with asyncio.timeout(self.transaction_timeout), self.pool.connection() as connection:
-                await connection.execute("SET LOCAL statement_timeout = '1500ms'")
+                await connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{statement_timeout}ms",))
                 if owner is not None:
                     await connection.execute("SELECT set_config('trustlens.owner', %s, true)", (owner,))
                 yield connection
@@ -126,3 +126,22 @@ class History:
     async def purge_expired(self) -> None:
         async with self.connection() as connection:
             await connection.execute("SELECT public.trustlens_purge_expired()")
+
+    async def load_feed(self) -> tuple[datetime, bytes, int] | None:
+        async with self.connection(statement_timeout=5000) as connection:
+            cursor = await connection.execute(
+                "SELECT updated_at, digests, url_count FROM public.trustlens_feed_snapshots WHERE source = 'urlhaus'",
+            )
+            row = await cursor.fetchone()
+            return (row["updated_at"], bytes(row["digests"]), row["url_count"]) if row else None
+
+    async def save_feed(self, updated_at: datetime, digests: bytes, count: int) -> None:
+        async with self.connection(statement_timeout=5000) as connection:
+            await connection.execute(
+                """INSERT INTO public.trustlens_feed_snapshots (source, updated_at, digests, url_count, refreshed_at)
+                   VALUES ('urlhaus', %s, %s, %s, now())
+                   ON CONFLICT (source) DO UPDATE
+                   SET updated_at = EXCLUDED.updated_at, digests = EXCLUDED.digests,
+                       url_count = EXCLUDED.url_count, refreshed_at = now()""",
+                (updated_at, digests, count),
+            )

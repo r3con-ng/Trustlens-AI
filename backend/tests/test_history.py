@@ -142,3 +142,17 @@ async def test_history_caps_concurrent_saves_and_purge_removes_reports_and_feedb
                 assert await cursor.fetchone() is None
     finally:
         await history.delete(owner)
+
+
+@pytest.mark.usefixtures("database")
+async def test_urlhaus_snapshot_is_shared_through_the_database(database, running_client):
+    _, state = running_client
+    history = state["history"]
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    digests = bytes(range(32))
+    try:
+        await history.save_feed(updated_at, digests, 2)
+        assert await history.load_feed() == (updated_at, digests, 2)
+    finally:
+        async with await AsyncConnection.connect(database) as admin:
+            await admin.execute("DELETE FROM public.trustlens_feed_snapshots WHERE source = 'urlhaus'")

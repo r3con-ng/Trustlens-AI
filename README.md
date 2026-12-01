@@ -42,33 +42,35 @@ Set these variables for **FastAPI** before startup. None are needed to run the r
 
 | Environment variable | Purpose |
 | --- | --- |
-| `TRUSTLENS_URLHAUS_CSV` | Path to a private, uncompressed `recent.csv` with its original timestamp header |
+| `URLHAUS_AUTH_KEY` | abuse.ch Auth-Key used by the daily refresh to download the current URLhaus CSV; never sent to browsers |
+| `TRUSTLENS_URLHAUS_CSV` | Optional packaged fallback CSV for local development or an operator-supplied deployment |
 | `TRUSTLENS_DATABASE_URL` | PostgreSQL connection string for the restricted runtime role; hosted Vercel connections use `sslmode=verify-full` and the bundled CA certificates unless `sslrootcert` specifies a different trust bundle |
-| `CRON_SECRET` | Random secret for the retention endpoint; required on Vercel when history is enabled |
+| `CRON_SECRET` | Random secret for the retention and feed-refresh endpoints; required on Vercel when history or live URLhaus is enabled |
 | `OPENROUTER_API_KEY` | Server-side OpenRouter key with a provider-side usage cap |
 | `TRUSTLENS_OPENROUTER_MODEL` | OpenRouter model ID with JSON output and a provider that supports the requested data-collection opt-out; up to four comma-separated IDs are tried in order, so a throttled free model can fall back to another |
 | `TRUSTLENS_MODELS` | `shadow` (default) or `off`. `supporting` additionally requires explicit approval in the model registry for that artifact |
 
 ### URLhaus reputation
 
-Obtain a [recent CSV export](https://urlhaus.abuse.ch/api/#csv) with an abuse.ch Auth-Key under the [provider’s terms](https://abuse.ch/terms-of-use/). For local development, set `TRUSTLENS_URLHAUS_CSV` to the uncompressed file, for example `.cache/urlhaus/recent.csv`. Preserve the `# Last updated:` header. Replace the file atomically and restart the server to refresh. Stale snapshots (older than 24 hours), unusable files, or files over 128 MiB are unavailable. A match is evidence that the exact normalized URL was listed for malware distribution; a miss is not proof of safety. TrustLens does not send lookups to URLhaus. The dashboard exposes the snapshot timestamp and count, not the URL list.
+Create a free [abuse.ch Auth-Key](https://auth.abuse.ch/) and set `URLHAUS_AUTH_KEY` for the hosted environment. The daily Vercel cron calls `GET /api/v1/maintenance/refresh-urlhaus` with `CRON_SECRET`; the function downloads the current `recent.csv` over TLS, validates its header and rows, and stores a compact snapshot in PostgreSQL. Only sorted keyed digests are stored, never the provider's raw URLs. Cold starts load the snapshot into memory, so lookups stay local and exact.
 
-For Vercel, an operator may include the authorized snapshot at `backend/feeds/recent.csv` in a CLI deployment and set `TRUSTLENS_URLHAUS_CSV=backend/feeds/recent.csv`. This directory is Git-ignored and never part of frontend assets. The file is immutable within each deployment: schedule a refreshed deployment before expiry if continuous reputation coverage is required. Inspect the upload and confirm the provider permits this use before including a live feed. A Git-only deployment without the file can run with reputation disabled.
+For local development, set `TRUSTLENS_URLHAUS_CSV` to an uncompressed export, for example `.cache/urlhaus/recent.csv`, and preserve the `# Last updated:` header. A packaged file at `backend/feeds/recent.csv` remains a fallback for operator deployments. Stale snapshots (older than 24 hours), unusable files, or files over 128 MiB are unavailable. A match is evidence that the exact normalized URL was listed for malware distribution; a miss is not proof of safety. TrustLens does not send lookups to URLhaus. The dashboard exposes the snapshot timestamp and count, not the URL list.
 
 ### Private history and feedback
 
-Run [`backend/sql/001_history.sql`](backend/sql/001_history.sql) as the migration role that owns the tables, using a direct PostgreSQL connection (`psql -v ON_ERROR_STOP=1 -f backend/sql/001_history.sql`). Create a separate login role for the application with no ownership, superuser role, or `BYPASSRLS` privilege. Grant only:
+Run [`backend/sql/001_history.sql`](backend/sql/001_history.sql) and [`backend/sql/002_urlhaus.sql`](backend/sql/002_urlhaus.sql) as the migration role that owns the tables, using a direct PostgreSQL connection (`psql -v ON_ERROR_STOP=1 -f backend/sql/001_history.sql -f backend/sql/002_urlhaus.sql`). Create a separate login role for the application with no ownership, superuser role, or `BYPASSRLS` privilege. Grant only:
 
 ```sql
 GRANT USAGE ON SCHEMA public TO trustlens_app;
 GRANT SELECT, INSERT, DELETE ON public.trustlens_scan_reports TO trustlens_app;
 GRANT SELECT, INSERT, UPDATE ON public.trustlens_feedback TO trustlens_app;
+GRANT SELECT, INSERT, UPDATE ON public.trustlens_feed_snapshots TO trustlens_app;
 GRANT EXECUTE ON FUNCTION public.trustlens_purge_expired() TO trustlens_app;
 ```
 
 Point `TRUSTLENS_DATABASE_URL` at that login. Use a managed pooled connection near the Vercel function region and a TLS hostname/certificate supported by the provider. The function opens at most four connections per instance. Keep migration credentials out of the application.
 
-History is off until enabled in `/settings`. The browser generates and stores a private key; the database stores its digest and a redacted bilingual report. Reports are limited to 50 per key, expire after 30 days, and can be deleted with their feedback. Clearing site data removes the browser’s access. `GET /api/v1/maintenance/purge` with the `CRON_SECRET` bearer token physically removes expired rows. Vercel runs this daily in production. Invoke it manually on a protected preview to verify retention; for self-hosting, schedule the same request or run `SELECT public.trustlens_purge_expired();` with an authorized database role. Apply the same retention policy to managed database backups as appropriate.
+History is off until enabled in `/settings`. The browser generates and stores a private key; the database stores its digest and a redacted bilingual report. Reports are limited to 50 per key, expire after 30 days, and can be deleted with their feedback. Clearing site data removes the browser’s access. `GET /api/v1/maintenance/purge` with the `CRON_SECRET` bearer token physically removes expired rows. Vercel runs this daily in production, and refreshes the URLhaus snapshot daily at 04:15 UTC. Invoke either endpoint manually on a protected preview to verify it; for self-hosting, schedule the same requests or run `SELECT public.trustlens_purge_expired();` with an authorized database role. Apply the same retention policy to managed database backups as appropriate.
 
 ### OpenRouter evidence priorities
 
