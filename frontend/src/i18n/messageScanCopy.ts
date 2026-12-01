@@ -1,0 +1,51 @@
+import type { Language } from "./landingCopy";
+import { sharedTextReportCopy, type ScanFormCopy, type TextScanReportCopy } from "./scanCopy";
+
+export const messageScanCopy = {
+  en: {
+    ...sharedTextReportCopy.en,
+    intro: "Check an SMS or chat for pressure tactics, requests for codes or money, and warning signs in any web addresses.",
+    formHeading: "Check a message",
+    label: "SMS or chat message",
+    placeholder: "Paste the message here…",
+    help: "Up to 5,000 characters. Remove personal details, passwords, and one-time codes before submitting.",
+    privacy: "TrustLens checks the text you send. It does not save the message, open its links, or share it with other services.",
+    submit: "Check message",
+    loading: "Checking the message…",
+    waiting: "Submit a message to see its warning signs, link checks, and what to verify.",
+    assessment: { suspicious: "Suspicious message", inconclusive: "Inconclusive" },
+    evidence: "Evidence in the message",
+    noEvidence: "The wording checks found no common warning signs.",
+    links: "Embedded links",
+    errors: {
+      message_required: "Enter a message to check.",
+      message_too_long: "Enter a message of 5,000 characters or fewer.",
+      request_too_large: "The submission is too large. Try a shorter message.",
+      invalid_request: "The scanner couldn’t read the request. Please try again.",
+      service_unavailable: "The message scanner is temporarily unavailable. Try again in a moment.",
+    },
+  },
+  hi: {
+    ...sharedTextReportCopy.hi,
+    intro: "SMS या चैट में जल्दबाज़ी का दबाव, कोड या पैसे की माँग और वेब पतों में चेतावनी के संकेत जाँचें।",
+    formHeading: "मैसेज की जाँच करें",
+    label: "SMS या चैट का मैसेज",
+    placeholder: "यहाँ मैसेज पेस्ट करें…",
+    help: "अधिकतम 5,000 वर्ण। भेजने से पहले निजी जानकारी, पासवर्ड और OTP हटा दें।",
+    privacy: "TrustLens भेजे हुए टेक्स्ट की जाँच करता है। मैसेज सहेजा नहीं जाता, उसमें दिए लिंक नहीं खोले जाते और टेक्स्ट किसी दूसरी सेवा को नहीं भेजा जाता।",
+    submit: "मैसेज जाँचें",
+    loading: "मैसेज की जाँच हो रही है…",
+    waiting: "चेतावनी के संकेत, लिंक की जाँच और क्या सत्यापित करें, यह देखने के लिए मैसेज भेजें।",
+    assessment: { suspicious: "संदिग्ध मैसेज", inconclusive: "पक्का नतीजा नहीं" },
+    evidence: "मैसेज में मिले संकेत",
+    noEvidence: "मैसेज के शब्दों में कोई आम चेतावनी संकेत नहीं मिला।",
+    links: "मैसेज में दिए लिंक",
+    errors: {
+      message_required: "जाँच के लिए मैसेज भरें।",
+      message_too_long: "5,000 वर्णों तक का मैसेज भरें।",
+      request_too_large: "भेजी गई सामग्री बहुत लंबी है। छोटा मैसेज डालकर फिर कोशिश करें।",
+      invalid_request: "स्कैनर अनुरोध पढ़ नहीं पाया। फिर कोशिश करें।",
+      service_unavailable: "मैसेज की जाँच अभी उपलब्ध नहीं है। थोड़ी देर में फिर कोशिश करें।",
+    },
+  },
+} satisfies Record<Language, ScanFormCopy & TextScanReportCopy>;

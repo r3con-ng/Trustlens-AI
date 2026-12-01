@@ -1,0 +1,13 @@
+.cache/
+.vercel/
+.venv/
+.env*
+**/__pycache__/
+backend/tests/
+backend/sql/
+frontend/dist/
+frontend/node_modules/
+frontend/tests/
+/ml/
+/backend/feeds/*
+!/backend/feeds/recent.csv

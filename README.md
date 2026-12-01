@@ -1,124 +1,128 @@
-# TrustLens AI
+# TrustLens AI 2.0
 
-**Pause. Check. Then decide.** TrustLens AI is a digital-safety prototype that helps people inspect suspicious links, messages, and call transcripts. It highlights potential warning signs, explains what it noticed, and suggests safer next steps in a simple, responsive interface.
+**Pause. Check. Then decide.** TrustLens checks for warning signs in suspicious links and communications, with English, Hindi, and Hinglish rules and an English/Hindi interface. The [dashboard](http://127.0.0.1:5173/dashboard) links all five scanners, recent threat-feed status, opt-in history, privacy settings, and the methodology.
 
-> TrustLens provides guidance, not a verdict. A clean result does not prove that content or a caller is safe.
+| Scanner | Page | Input and checks |
+| --- | --- | --- |
+| URL Check | `/scan/url` | HTTP(S) address structure and exact URLhaus reputation when a current snapshot is configured |
+| Message Check | `/scan/message` | SMS or chat wording and up to five distinct embedded addresses |
+| Call Transcript | `/scan/call` | Written transcript, including pressure, authority claims, requests for remote access, and transfers to purported safe accounts |
+| Email Check | `/scan/email` | Pasted body or UTF-8 `.eml` source; sender and reply-to domains, supplied authentication results, links and attachment metadata |
+| QR Check | `/scan/qr` | PNG, JPEG, WebP, or pasted decoded text; HTTP(S) destinations use the same checks as URL Check |
 
-[Open the live demo](https://r3con-ng.github.io/Trustlens-AI/) · [Report an issue](https://github.com/r3con-ng/Trustlens-AI/issues)
+Addresses are inspected passively. The scanners never open a submitted destination, resolve its DNS, load remote email content, or execute attachments. QR images are decoded in the browser; only the reviewed decoded text is submitted. Call Transcript accepts text only. Sender headers and written transcripts do not establish anyone’s identity or voice authenticity.
 
-## What it can do
-
-- **Check links:** inspect URL structure for characteristics such as insecure HTTP, IP-address hosts, unusually long addresses, and sensitive-action wording. Submitted destinations are never opened.
-- **Review messages:** look for common pressure tactics, account threats, credential requests, payment requests, and recruitment-fee patterns. Links in the text are inspected locally.
-- **Review call transcripts:** look for patterns associated with impersonation, threats, secrecy, remote-access requests, and “safe account” transfers. TrustLens does not listen to or record calls.
-- **Understand the result:** see the signals found, checks performed, limitations, and practical recommendations.
-- **Use it comfortably:** responsive layout, English and Hindi interface, and light, dark, or system theme options.
-
-## Live demo
-
-The frontend is published with GitHub Pages: **[r3con-ng.github.io/Trustlens-AI](https://r3con-ng.github.io/Trustlens-AI/)**.
-
-GitHub Pages hosts static files, so the live demo runs a lightweight rule set in the browser. It does not use the FastAPI service or any external URL-reputation provider. The text entered in the Pages demo is analyzed in the browser and is not sent to a TrustLens backend.
+Reports distinguish **Suspicious** from **Inconclusive**, explain the checks and limitations, and leave risk score and confidence unset. OpenRouter ordering, private history, and URLhaus reputation are optional. The bundled URL and SMS models can run for evaluation; their current artifacts are not eligible to contribute evidence. See the [model card](ml/README.md) and [architecture plan](TrustLens-AI-2.0-Architecture-and-Implementation-Plan.md).
 
 ## Run locally
 
-The local application uses Python, FastAPI, and the frontend in this repository. Python 3.10 or newer is recommended.
+Use Node.js 20.19+ or 22.12+, Python 3.12 for parity with Vercel, and [uv](https://docs.astral.sh/uv/). From `Prototype/Trustlens AI 2.0/`:
 
-```bash
-python -m venv .venv
+```sh
+mkdir -p .cache/tmp
+export TMPDIR="$PWD/.cache/tmp" UV_CACHE_DIR="$PWD/.cache/uv" UV_PROJECT_ENVIRONMENT="$PWD/.cache/venv"
+uv sync --locked --python 3.12
+.cache/venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 
-Activate the environment and install dependencies:
+In a second terminal from the same directory:
 
-```bash
-# macOS / Linux
-source .venv/bin/activate
-
-# Windows PowerShell
-# .venv\Scripts\Activate.ps1
-
-python -m pip install -r requirements.txt
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run dev -- --host 127.0.0.1
 ```
 
-Start the development server:
+Open [127.0.0.1:5173](http://127.0.0.1:5173/). Vite proxies `/api/v1` to port 8000. If using another API port, set `TRUSTLENS_API_ORIGIN` when starting Vite.
 
-```bash
-python -m uvicorn backend.main:app --reload
+The interface follows the device theme until a manual override is selected. The language and theme are saved in the browser. Drop `logo.png` and either `favicon.png` or `favicon.ico` in [`frontend/public/`](frontend/public/); PNG takes favicon precedence, and `trustlens.svg` is the fallback. Rebuild for production after replacing artwork.
+
+## Configure optional services
+
+Set these variables for **FastAPI** before startup. None are needed to run the rule-based scanners. Use separate settings and credentials for local, preview, and production.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `TRUSTLENS_URLHAUS_CSV` | Path to a private, uncompressed `recent.csv` with its original timestamp header |
+| `TRUSTLENS_DATABASE_URL` | PostgreSQL connection string for the restricted runtime role; hosted Vercel connections use `sslmode=verify-full` and system CAs by default |
+| `CRON_SECRET` | Random secret for the retention endpoint; required on Vercel when history is enabled |
+| `OPENROUTER_API_KEY` | Server-side OpenRouter key with a provider-side usage cap |
+| `TRUSTLENS_OPENROUTER_MODEL` | OpenRouter model ID with JSON output and a provider that supports the requested data-collection opt-out |
+| `TRUSTLENS_MODELS` | `shadow` (default) or `off`. `supporting` additionally requires explicit approval in the model registry for that artifact |
+
+### URLhaus reputation
+
+Obtain a [recent CSV export](https://urlhaus.abuse.ch/api/#csv) with an abuse.ch Auth-Key under the [provider’s terms](https://abuse.ch/terms-of-use/). For local development, set `TRUSTLENS_URLHAUS_CSV` to the uncompressed file, for example `.cache/urlhaus/recent.csv`. Preserve the `# Last updated:` header. Replace the file atomically and restart the server to refresh. Stale snapshots (older than 24 hours), unusable files, or files over 128 MiB are unavailable. A match is evidence that the exact normalized URL was listed for malware distribution; a miss is not proof of safety. TrustLens does not send lookups to URLhaus. The dashboard exposes the snapshot timestamp and count, not the URL list.
+
+For Vercel, an operator may include the authorized snapshot at `backend/feeds/recent.csv` in a CLI deployment and set `TRUSTLENS_URLHAUS_CSV=backend/feeds/recent.csv`. This directory is Git-ignored and never part of frontend assets. The file is immutable within each deployment: schedule a refreshed deployment before expiry if continuous reputation coverage is required. Inspect the upload and confirm the provider permits this use before including a live feed. A Git-only deployment without the file can run with reputation disabled.
+
+### Private history and feedback
+
+Run [`backend/sql/001_history.sql`](backend/sql/001_history.sql) as the migration role that owns the tables, using a direct PostgreSQL connection (`psql -v ON_ERROR_STOP=1 -f backend/sql/001_history.sql`). Create a separate login role for the application with no ownership, superuser role, or `BYPASSRLS` privilege. Grant only:
+
+```sql
+GRANT USAGE ON SCHEMA public TO trustlens_app;
+GRANT SELECT, INSERT, DELETE ON public.trustlens_scan_reports TO trustlens_app;
+GRANT SELECT, INSERT, UPDATE ON public.trustlens_feedback TO trustlens_app;
+GRANT EXECUTE ON FUNCTION public.trustlens_purge_expired() TO trustlens_app;
 ```
 
-Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). The interactive API documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+Point `TRUSTLENS_DATABASE_URL` at that login. Use a managed pooled connection near the Vercel function region and a TLS hostname/certificate supported by the provider. The function opens at most four connections per instance. Keep migration credentials out of the application.
 
-## API
+History is off until enabled in `/settings`. The browser generates and stores a private key; the database stores its digest and a redacted bilingual report. Reports are limited to 50 per key, expire after 30 days, and can be deleted with their feedback. Clearing site data removes the browser’s access. `GET /api/v1/maintenance/purge` with the `CRON_SECRET` bearer token physically removes expired rows. Vercel runs this daily in production. Invoke it manually on a protected preview to verify retention; for self-hosting, schedule the same request or run `SELECT public.trustlens_purge_expired();` with an authorized database role. Apply the same retention policy to managed database backups as appropriate.
 
-The local FastAPI service exposes these endpoints:
+### OpenRouter evidence priorities
 
-| Method | Endpoint | Request body |
-| --- | --- | --- |
-| `GET` | `/health` | — |
-| `POST` | `/api/analyze/url` | `{ "url": "https://example.com" }` |
-| `POST` | `/api/analyze/message` | `{ "text": "Paste a message" }` |
-| `POST` | `/api/analyze/call-transcript` | `{ "text": "Paste call notes or transcript" }` |
+Enable with both OpenRouter variables and opt in via `/settings`. Only predefined evidence codes, sources, and severity levels are sent, and only when there are at least two findings. The API accepts a shortlist of existing codes and uses TrustLens’s own bilingual titles. Invalid output, provider errors, timeouts, and throttling fall back to the ordinary report. No submitted text, URL component, or sender is included in the provider request.
 
-Example:
+## Analysis API
 
-```bash
-curl -X POST http://127.0.0.1:8000/api/analyze/message \
-  -H 'Content-Type: application/json' \
-  -d '{"text":"Your account will be suspended. Share your OTP now."}'
+Local OpenAPI UI: [127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). `GET /api/v1/health` checks availability, `GET /api/v1/capabilities` lists configured services, and `GET /api/v1/intelligence/summary` describes the URLhaus snapshot.
+
+| POST endpoint under `/api/v1` | JSON input | Maximum characters |
+| --- | --- | ---: |
+| `/analyze/url` | `{"url":"example.com"}` | 2,048 |
+| `/analyze/message` | `{"text":"The meeting is tomorrow."}` | 5,000 |
+| `/analyze/call-transcript` | `{"transcript":"Caller: The meeting is tomorrow."}` | 10,000 |
+| `/analyze/email` | `{"email":"The meeting is tomorrow."}` | 48,000 |
+| `/analyze/qr` | `{"payload":"https://example.com/"}` | 4,096 |
+
+Each scan takes optional `explain` and `save_report` booleans, both defaulting to `false`. History (`GET` or `DELETE /scans` and `/scans/{scan_id}`) and `POST /feedback` require the same 32-byte hex bearer key used to save the report. Feedback takes `scan_id` and a `verdict` of `helpful`, `too_strong`, or `missed_warning`. Saved reports omit the original input, destinations and sender fields. Immediate reports show the normalized host and port for URLs, never the path, query, credentials, or fragment.
+
+Narrative fields use `{en, hi}` so translation does not resubmit an input. API responses use `X-Request-ID` and `Cache-Control: no-store`; scanner errors use stable `detail.code` values. Per-process rate limits are 60 API requests per minute per IP, 30 private operations per minute per history key, and up to 3 OpenRouter requests per minute per IP (20 total per process). Apply a Vercel Firewall rule for `/api/v1/*` and a provider-side spend cap before public release; in-process limits do not span function instances.
+
+## Verify
+
+Run the backend suite from the project directory. Set `TRUSTLENS_TEST_DATABASE_URL` and `TRUSTLENS_TEST_DATABASE_ADMIN_URL` to a **disposable, migrated PostgreSQL database** to run the permission, retention and concurrent-write tests. The app test DSN must use the restricted role above. External provider tests use a local URLhaus fixture and a mocked OpenRouter transport.
+
+```sh
+.cache/venv/bin/python -m pytest -q -o cache_dir=.cache/pytest backend/tests
+source .cache/venv/bin/activate
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.cache/playwright"
+npm --prefix frontend exec -- playwright install --only-shell chromium
+npm --prefix frontend test
 ```
 
-## How it works
+Set `TRUSTLENS_DATABASE_URL` to the same disposable app DSN for the Playwright history round trip. On Linux with system Chromium, a short cache path avoids socket-length errors:
 
-```text
-Browser interface
-  ├─ GitHub Pages: static frontend + lightweight browser-side checks
-  └─ Local development: frontend → FastAPI → Python rule-based analyzers
-                                      └─ URL parsing stays local; destinations are not fetched
+```sh
+TMPDIR="/proc/$$/cwd/.cache/tmp" PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm --prefix frontend test
 ```
 
-The backend returns a structured report containing an assessment, indicators, completed checks, recommendations, and limitations. The current analyzer uses explainable patterns and URL parsing; it does not use a trained machine-learning model or live threat-intelligence feeds.
+## Vercel release
 
-## Project layout
+[`app.py`](app.py), [`pyproject.toml`](pyproject.toml), and [`vercel.json`](vercel.json) define a same-origin Vercel project: the Vite build is served as static assets, known React routes serve the frontend shell on direct visits, and `/api/v1` uses FastAPI. Vercel installs the runtime dependencies from [`uv.lock`](uv.lock).
 
-```text
-backend/
-  analyzers.py          URL, message, and call-transcript checks
-  main.py               FastAPI application and API routes
-frontend/
-  index.html            Application interface
-  app.js                UI behavior, translations, and API integration
-  static-analyzer.js    Browser-side checks for the Pages demo
-  styles.css            Responsive themes and layout
-  favicon.svg           TrustLens icon
-.github/workflows/
-  pages.yml             GitHub Pages deployment workflow
-requirements.txt        Python dependencies
+To check the production entry point locally, run:
+
+```sh
+npm --prefix frontend run build
+.cache/venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 4180 --no-access-log --no-proxy-headers
 ```
 
-## Privacy and safe use
+On port 4180, verify a scanner deep link, `/api/v1/health`, an unknown API path (JSON 404), and a missing asset (404). Use the hosted preview to confirm Vercel routing and response headers. Vercel CLI 66.6.0 in local mode can stop the Python worker while a browser is loading assets; run `app:app` directly for local browser checks.
 
-- Link checks parse the submitted address; they do not visit the destination.
-- The local prototype does not persist submitted text. The Pages demo performs its checks in the browser.
-- Do not enter passwords, OTPs, PINs, financial details, identity documents, or other sensitive personal information.
-- Treat assessments as advisory. Verify unexpected requests using contact details from an official source you find independently.
-- If a call involves threats or pressure to transfer money, end the call and contact the organization or relevant authorities through verified channels.
+1. Link the approved Vercel project with this directory as the project root. If connecting Git, import a repository that contains this directory and set its Root Directory accordingly. Use Node.js 22 or 24 and the Python version in `.python-version`. Enable Deployment Protection before uploading the first build.
+2. Migrate the preview database and configure the needed server-side variables. Run `vercel deploy --dry` to inspect the proposed framework and uploads, then deploy a protected preview. Check public asset routing, response headers, database TLS and role, provider responses, bundle size, cold starts, and logs. A local preview does not verify those hosted behaviors.
+3. Configure production secrets, cron, rate limits, and budget alerts. Promote the verified release. Record the deployed revision and, if using Git, the release tag.
 
-## Current limitations
-
-- Rule-based checks can miss scams and can flag legitimate content.
-- Hindi coverage is limited; Hinglish and other Indian languages have not been comprehensively evaluated.
-- The prototype does not verify a caller’s identity, analyze live call audio, or query an external URL-reputation service.
-- The Pages demo and local backend use different analysis implementations, so their findings may differ.
-- This project is a prototype, not a replacement for professional security tools or official reporting channels.
-
-## Deployment
-
-The `Deploy TrustLens to GitHub Pages` workflow publishes the contents of `frontend/` when frontend files or the workflow change on `main`. GitHub Pages must be configured to use **GitHub Actions** as its build and deployment source. The workflow run history is available in the repository’s [Actions tab](https://github.com/r3con-ng/Trustlens-AI/actions).
-
-## Contributing
-
-Contributions, bug reports, and suggestions are welcome. Please open an issue with a clear description of the problem or proposed improvement. For security-sensitive reports, avoid posting personal data or active malicious links in public issues.
-
-## License
-
-No license has been added yet. Until a license is included in the repository, all rights remain with the project owner.
+For rollback, promote the previous healthy Vercel deployment and review its environment and compatible SQL schema. Set `TRUSTLENS_MODELS=off` (and redeploy) to disable model inference independently. Logs include request IDs, durations, assessment and service statuses, and model version/timing; configure dashboards for errors, latency, provider failures and budget, and review the feedback queue before using it for any future training.
