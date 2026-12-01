@@ -1,6 +1,7 @@
 import asyncio
 import csv
 import hashlib
+import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -92,10 +93,45 @@ def load_urlhaus_feed(path: Path) -> UrlhausFeed:
         return UrlhausFeed()
 
 
+class FeedError(ValueError):
+    """An unusable provider response described without the request URL or Auth-Key."""
+
+
 def load_urlhaus_feed_bytes(body: bytes) -> UrlhausFeed:
     if len(body) > MAX_FEED_BYTES:
-        raise ValueError("URLhaus CSV is larger than 128 MiB")
-    return _read_feed(StringIO(body.decode("utf-8-sig")))
+        raise FeedError(f"URLhaus CSV is larger than 128 MiB ({len(body)} bytes)")
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise FeedError(f"URLhaus response is not UTF-8 ({_describe(body)})") from None
+    try:
+        return _read_feed(StringIO(text))
+    except (ValueError, csv.Error) as exc:
+        raise FeedError(f"{str(exc)[:120]} ({_describe(body)})") from None
+
+
+def _describe(body: bytes) -> str:
+    """Summarize a response's shape so refresh failures are diagnosable without logging feed rows."""
+    head = body[:8]
+    stripped = body.lstrip()
+    if head.startswith(b"\x1f\x8b"):
+        kind = "gzip"
+    elif head.startswith(b"PK\x03\x04"):
+        kind = "zip"
+    elif not stripped:
+        kind = "empty"
+    elif stripped[:1] in (b"{", b"["):
+        kind = "json"
+    elif stripped[:1] == b"<":
+        kind = "html"
+    else:
+        kind = "text"
+    parts = [f"{len(body)} bytes", kind, f"head={head.hex()}"]
+    if kind == "text":
+        first = body.split(b"\n", 1)[0][:80]
+        if first.startswith(b"#"):
+            parts.append("first=" + first.decode("ascii", "replace"))
+    return ", ".join(parts)
 
 
 async def download_urlhaus_feed(auth_key: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:
@@ -103,15 +139,41 @@ async def download_urlhaus_feed(auth_key: str, *, transport: httpx.AsyncBaseTran
     url = f"{EXPORT_URL}/{quote(auth_key, safe='')}/recent.csv"
     async with asyncio.timeout(13), httpx.AsyncClient(transport=transport, timeout=11, trust_env=False) as client:
         async with client.stream("GET", url, headers={"Accept": "text/csv", "Accept-Encoding": "identity"}) as response:
-            response.raise_for_status()
+            content_type = response.headers.get("content-type", "")
             body = bytearray()
             async for chunk in response.aiter_bytes(65536):
                 body.extend(chunk)
                 if len(body) > MAX_FEED_BYTES:
-                    raise ValueError("URLhaus CSV is larger than 128 MiB")
+                    raise FeedError(f"URLhaus CSV exceeded 128 MiB ({len(body)} bytes read)")
+    if response.status_code != 200:
+        raise FeedError(f"URLhaus HTTP {response.status_code}: {_provider_message(bytes(body), auth_key)}")
     if not body:
-        raise ValueError("URLhaus CSV is empty")
+        raise FeedError("URLhaus response is empty")
+    start = bytes(body).lstrip()[:1]
+    if start in (b"{", b"["):
+        raise FeedError(f"URLhaus returned JSON: {_provider_message(bytes(body), auth_key)}")
+    if start == b"<":
+        raise FeedError(f"URLhaus returned HTML ({_describe(bytes(body))})")
+    if content_type and "csv" not in content_type.lower() and "text" not in content_type.lower():
+        raise FeedError(f"Unexpected URLhaus content type: {content_type[:80]} ({_describe(bytes(body))})")
     return bytes(body)
+
+
+def _provider_message(body: bytes, auth_key: str) -> str:
+    """Extract a short provider error without echoing the request URL or the Auth-Key."""
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return "unrecognized body"
+    value = payload
+    for _ in range(2):
+        if isinstance(value, dict):
+            value = next((value[key] for key in ("message", "error", "detail") if key in value), None)
+        else:
+            break
+    if not isinstance(value, str):
+        return "unrecognized body"
+    return value.replace(auth_key, "[key]")[:120]
 
 
 def _read_feed(source: TextIO) -> UrlhausFeed:

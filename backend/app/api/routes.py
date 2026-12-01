@@ -172,6 +172,8 @@ async def refresh_urlhaus(request: Request) -> Response:
         logger.warning(json.dumps({
             "event": "urlhaus_refresh_failed", "error_type": type(exc).__name__,
             "provider_status": getattr(getattr(exc, "response", None), "status_code", None),
+            # FeedError is built without the request URL or Auth-Key; other errors can echo them.
+            "detail": str(exc)[:200] if isinstance(exc, ValueError) else None,
         }))
         raise HTTPException(status_code=503) from None
     store.feed = feed

@@ -5,11 +5,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport, Response
 
 from backend.app.api import routes as routes_module
 from backend.app.engines.url_parser import parse_url
-from backend.app.intelligence.urlhaus import FeedState, feed_from_snapshot, load_urlhaus_feed_bytes
+from backend.app.intelligence.urlhaus import (
+    FeedError, FeedState, download_urlhaus_feed, feed_from_snapshot, load_urlhaus_feed_bytes,
+)
 from backend.app.main import app
 
 pytestmark = pytest.mark.anyio
@@ -172,6 +174,36 @@ class RecordingHistory:
 
     async def save_feed(self, updated_at, digests, count):
         self.saved = (updated_at, digests, count)
+
+
+async def test_refresh_diagnostics_describe_the_body_without_the_key():
+    def unauthorized(request):
+        assert request.url.path.endswith("/secret-key/recent.csv")
+        return Response(401, json={"status": 401, "message": "Invalid auth token"})
+
+    with pytest.raises(FeedError) as error:
+        await download_urlhaus_feed("secret-key", transport=MockTransport(unauthorized))
+    assert "HTTP 401: Invalid auth token" in str(error.value)
+    assert "secret-key" not in str(error.value)
+
+    def keyed_json(request):
+        return Response(200, json={"status": 200, "url": "https://example/secret-key/recent.csv"})
+
+    with pytest.raises(FeedError) as error:
+        await download_urlhaus_feed("secret-key", transport=MockTransport(keyed_json))
+    assert "returned JSON" in str(error.value)
+    assert "secret-key" not in str(error.value)
+
+    with pytest.raises(FeedError) as error:
+        load_urlhaus_feed_bytes(b"PK\x03\x04binary")
+    message = str(error.value)
+    assert "zip" in message and "head=504b0304" in message
+
+
+def test_gzip_body_is_reported_as_gzip():
+    with pytest.raises(FeedError) as error:
+        load_urlhaus_feed_bytes(b"\x1f\x8b\x08\x00compressed")
+    assert "gzip" in str(error.value) and "head=1f8b0800" in str(error.value)
 
 
 @asynccontextmanager
