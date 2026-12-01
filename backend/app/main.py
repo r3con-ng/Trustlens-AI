@@ -102,7 +102,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[dict]:
     feed: UrlhausFeed | None = load_urlhaus_feed(Path(csv_path)) if csv_path else None
     models = load_models(getenv("TRUSTLENS_MODELS", "shadow"))
     key, model = getenv("OPENROUTER_API_KEY"), getenv("TRUSTLENS_OPENROUTER_MODEL", "")
-    provider = OpenRouter(model, key) if key and re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,128}", model) else None
+    configured = [name.strip() for name in model.split(",")]
+    # Ordered free or paid fallbacks: up to four well-formed model IDs.
+    valid = bool(configured) and len(configured) <= 4 and all(
+        re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,128}", name) for name in configured
+    )
+    provider = OpenRouter(",".join(configured), key) if key and valid else None
     vercel = getenv("VERCEL") == "1" and getenv("VERCEL_ENV") != "development"
     dsn = getenv("TRUSTLENS_DATABASE_URL")
     history = None

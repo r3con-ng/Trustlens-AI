@@ -46,7 +46,7 @@ Set these variables for **FastAPI** before startup. None are needed to run the r
 | `TRUSTLENS_DATABASE_URL` | PostgreSQL connection string for the restricted runtime role; hosted Vercel connections use `sslmode=verify-full` and the bundled CA certificates unless `sslrootcert` specifies a different trust bundle |
 | `CRON_SECRET` | Random secret for the retention endpoint; required on Vercel when history is enabled |
 | `OPENROUTER_API_KEY` | Server-side OpenRouter key with a provider-side usage cap |
-| `TRUSTLENS_OPENROUTER_MODEL` | OpenRouter model ID with JSON output and a provider that supports the requested data-collection opt-out |
+| `TRUSTLENS_OPENROUTER_MODEL` | OpenRouter model ID with JSON output and a provider that supports the requested data-collection opt-out; up to four comma-separated IDs are tried in order, so a throttled free model can fall back to another |
 | `TRUSTLENS_MODELS` | `shadow` (default) or `off`. `supporting` additionally requires explicit approval in the model registry for that artifact |
 
 ### URLhaus reputation
@@ -72,7 +72,7 @@ History is off until enabled in `/settings`. The browser generates and stores a 
 
 ### OpenRouter evidence priorities
 
-Enable with both OpenRouter variables and opt in via `/settings`. Only predefined evidence codes, sources, and severity levels are sent, and only when there are at least two findings. The API accepts a shortlist of existing codes and uses TrustLens’s own bilingual titles. Invalid output, provider errors, timeouts, and throttling fall back to the ordinary report. No submitted text, URL component, or sender is included in the provider request.
+Enable with both OpenRouter variables and opt in via `/settings`. Only predefined evidence codes, sources, and severity levels are sent, and only when there are at least two findings. The API accepts a shortlist of existing codes and uses TrustLens’s own bilingual titles. Invalid output, provider errors, timeouts, and throttling fall back to the ordinary report. No submitted text, URL component, or sender is included in the provider request. Free OpenRouter models are throttled by the provider, so list several comma-separated IDs; the request keeps the data-collection opt-out, and the interface states when ordering was unavailable.
 
 ## Analysis API
 

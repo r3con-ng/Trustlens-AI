@@ -40,6 +40,7 @@ async def test_explanations_are_opt_in_and_only_send_known_codes(mock_openrouter
         assert str(request.url) == ENDPOINT
         assert request.headers["Authorization"] == "Bearer test-provider-key"
         body = json.loads(request.content)
+        assert body["model"] == "test/provider-model" and "models" not in body
         codes = json.loads(body["messages"][1]["content"])
         assert {tuple(sorted(item)) for item in codes} == {("code", "severity", "source")}
         assert {item["code"] for item in codes} == {"embedded_userinfo", "unencrypted_connection"}
@@ -96,6 +97,27 @@ async def test_explanation_budget_skips_reports_with_too_few_findings(mock_openr
         assert result.status_code == 200
         assert explanation_check(result.json())["status"] == "not_available"
     assert calls == EXPLANATION_LIMIT
+
+
+async def test_multiple_models_are_sent_as_ordered_fallbacks(running_client, monkeypatch):
+    session, state = running_client
+    state["explanations"] = OpenRouter("free/one:free,free/two:free", "test-provider-key")
+    payloads = []
+    original = OpenRouter.prioritize
+
+    def handler(request):
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"priorities":["unencrypted_connection"]}'}}]})
+
+    async def request(self, evidence, *, transport=None):
+        return await original(self, evidence, transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(OpenRouter, "prioritize", request)
+    report = (await session.post(SCAN_URL, json=EXAMPLE)).json()
+    assert explanation_check(report)["status"] == "completed"
+    assert payloads[0]["models"] == ["free/one:free", "free/two:free"] and "model" not in payloads[0]
+    assert payloads[0]["provider"] == {"data_collection": "deny"}
+    assert "free/one:free" in explanation_check(report)["detail"]["en"]
 
 
 async def test_ip_and_history_limits_return_retry_after(running_client, monkeypatch):

@@ -34,12 +34,18 @@ class OpenRouter:
     model: str
     key: str = field(repr=False)
 
+    @property
+    def models(self) -> list[str]:
+        """Ordered fallbacks; OpenRouter tries each in turn until one answers."""
+        return [name for name in (part.strip() for part in self.model.split(",")) if name]
+
     async def prioritize(self, evidence: list[dict[str, str]], *, transport: httpx.AsyncBaseTransport | None = None) -> list[str]:
-        async with asyncio.timeout(4), httpx.AsyncClient(transport=transport, timeout=3, trust_env=False) as client:
+        async with asyncio.timeout(6), httpx.AsyncClient(transport=transport, timeout=5, trust_env=False) as client:
             async with client.stream(
                 "POST", ENDPOINT, headers={"Authorization": f"Bearer {self.key}", "Accept-Encoding": "identity"},
                 json={
-                    "model": self.model, "max_tokens": 180, "temperature": 0,
+                    **({"model": self.model} if len(self.models) == 1 else {"models": self.models}),
+                    "max_tokens": 180, "temperature": 0,
                     "response_format": {"type": "json_object"},
                     "provider": {"data_collection": "deny"},
                     "messages": [
@@ -90,8 +96,8 @@ async def explain_report(report: ScanReport, provider: OpenRouter, *, limiter: R
         priorities = await provider.prioritize(request)
         titles = [indicators_by_code[code].title for code in priorities]
         detail = text(
-            f"Review first: {', '.join(item.en for item in titles)}. Model: {provider.model} ({PROMPT_VERSION}).",
-            f"पहले देखें: {', '.join(item.hi for item in titles)}। मॉडल: {provider.model} ({PROMPT_VERSION})।",
+            f"Review first: {', '.join(item.en for item in titles)}. Model: {provider.models[0]} ({PROMPT_VERSION}).",
+            f"पहले देखें: {', '.join(item.hi for item in titles)}। मॉडल: {provider.models[0]} ({PROMPT_VERSION})।",
         )
     except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
