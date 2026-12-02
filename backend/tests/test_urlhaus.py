@@ -127,11 +127,17 @@ async def test_urlhaus_no_match_does_not_cover_other_resources_on_same_host(fres
             assert report["assessment"] == "inconclusive"
             assert "urlhaus_match" not in {item["name"] for item in report["indicators"]}
 
+        # Credentials do not change the destination, so they must not hide a listing.
         with_credentials = await client.post(SCAN_PATH, json={
             "url": LISTED_URL.replace("files.example", "user:private-password@files.example"),
         })
-        assert with_credentials.json()["intelligence"]["status"] == "no_match"
-        assert with_credentials.json()["assessment"] == "suspicious"
+        credentialed = with_credentials.json()
+        assert credentialed["target"] == {"hostname": "files.example", "port": None}
+        assert credentialed["intelligence"]["status"] == "match"
+        assert credentialed["assessment"] == "suspicious"
+        assert {item["name"] for item in credentialed["indicators"]} == {
+            "embedded_userinfo", "urlhaus_match",
+        }
         assert "private-password" not in with_credentials.text
 
 
@@ -154,6 +160,29 @@ def test_parser_canonicalizes_the_trailing_dot_in_the_lookup_key():
         parse_url("https://files.example./Release?ref=private%2Fref").lookup_key
         == parse_url("https://files.example/Release?ref=private%2Fref").lookup_key
     )
+
+
+def test_parser_omits_userinfo_from_the_lookup_key_without_exposing_it():
+    credentialed = parse_url("https://user:private-password@files.example/Release?ref=private%2Fref")
+    plain = parse_url("https://files.example/Release?ref=private%2Fref")
+
+    assert credentialed.lookup_key == plain.lookup_key
+    assert credentialed.has_userinfo is True
+    assert plain.has_userinfo is False
+    assert credentialed.hostname == "files.example"
+    assert "private-password" not in credentialed.lookup_key
+
+
+def test_parser_keeps_scheme_port_path_and_query_distinct_in_the_lookup_key():
+    base = parse_url("https://files.example/Release?ref=one")
+    assert base.lookup_key != parse_url("https://files.example/release?ref=one").lookup_key
+    assert base.lookup_key != parse_url("https://files.example/Release?ref=two").lookup_key
+    assert base.lookup_key != parse_url("https://files.example/Release").lookup_key
+    assert base.lookup_key != parse_url("https://files.example/Release?").lookup_key
+    assert base.lookup_key != parse_url("http://files.example/Release?ref=one").lookup_key
+    assert base.lookup_key != parse_url("https://files.example:8443/Release?ref=one").lookup_key
+    # A fragment does not identify a different resource, so it is not part of the key.
+    assert base.lookup_key == parse_url("https://files.example/Release?ref=one#private-fragment").lookup_key
 
 
 @pytest.mark.parametrize("feed_state", ["missing", "malformed", "stale", "future"])

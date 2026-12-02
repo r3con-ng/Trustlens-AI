@@ -27,6 +27,7 @@ from backend.app.engines.url_engine import inspect_url
 from backend.app.engines.url_parser import InvalidUrl, parse_url
 from backend.app.ml.features import FEATURE_SCHEMA, TEXT_DIMENSIONS, message_features, redact_message, url_features
 from backend.app.ml.models import LinearModel
+from backend.app.ml.promotion import training_registry_entry
 
 SEED = 20261201
 MIN_PRECISION = 0.88
@@ -301,11 +302,8 @@ def main() -> None:
         model, evaluation[kind] = train(kind, args.data, args.version)
         artifact = model.model_dump_json().encode("utf-8") + b"\n"
         (args.out / f"{kind}.json").write_bytes(artifact)
-        registry[kind] = {
-            "sha256": hashlib.sha256(artifact).hexdigest(),
-            # Promotion requires a separate review of deployment-representative data.
-            "supporting": False,
-        }
+        # Promotion requires a separate review of deployment-representative data.
+        registry[kind] = training_registry_entry(hashlib.sha256(artifact).hexdigest())
         print(f"{kind}: {evaluation[kind]['test']}", flush=True)
     (args.out / "registry.json").write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
     (args.out / "evaluation.json").write_text(json.dumps(evaluation, indent=2) + "\n", encoding="utf-8")

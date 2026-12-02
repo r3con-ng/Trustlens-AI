@@ -4,7 +4,9 @@ import shutil
 import pytest
 
 from backend.app.ml.models import ARTIFACTS, load_models
-from backend.app.ml.promotion import DEFAULT_EVALUATION, check_promotion, evaluation_digest
+from backend.app.ml.promotion import (
+    DEFAULT_EVALUATION, check_promotion, evaluation_digest, training_registry_entry,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -86,6 +88,34 @@ def test_supporting_flag_without_reviewed_approval_is_ignored(tmp_path):
     models = load_models("supporting", tmp_path)
     assert "url" in models.classifiers
     assert models.supporting == frozenset()
+
+
+def test_malformed_approval_metadata_fails_closed(tmp_path):
+    registry = _copy_artifacts(tmp_path)
+    registry["url"]["supporting"] = True
+    registry["url"]["approval"] = "reviewed"
+    _write_registry(tmp_path, registry)
+
+    assert load_models("supporting", tmp_path).supporting == frozenset()
+
+
+def test_missing_evaluation_file_fails_closed(tmp_path):
+    registry = _copy_artifacts(tmp_path)
+    registry["url"]["supporting"] = True
+    registry["url"]["approval"] = _approval("recorded-digest")
+    _write_registry(tmp_path, registry)
+
+    missing = tmp_path / "absent-evaluation.json"
+    assert load_models("supporting", tmp_path, missing).supporting == frozenset()
+
+
+def test_ordinary_training_output_cannot_be_promoted():
+    entry = training_registry_entry("a" * 64)
+    evaluation = _adequate_url_evaluation()["url"]
+
+    check = check_promotion("url", evaluation, entry, "a" * 64)
+    assert not check.approved
+    assert any("approval" in reason for reason in check.reasons)
 
 
 def test_reviewed_approval_does_not_override_inadequate_evaluation(tmp_path):

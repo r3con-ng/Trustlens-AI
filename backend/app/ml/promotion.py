@@ -40,6 +40,15 @@ def evaluation_digest(path: Path = DEFAULT_EVALUATION) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def training_registry_entry(sha256: str) -> dict[str, object]:
+    """Registry entry written by ordinary training: never approved for evidence.
+
+    Training can record a checksum and the artifact bytes, but it must not add the
+    reviewed approval fields. Promotion therefore always requires a separate review.
+    """
+    return {"sha256": sha256, "supporting": False}
+
+
 def _metric(block: Mapping[str, Any], name: str) -> float | None:
     value = block.get(name)
     if isinstance(value, bool) or not isinstance(value, (int, float)):

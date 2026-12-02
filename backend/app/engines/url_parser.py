@@ -84,9 +84,12 @@ def parse_url(raw: str) -> ParsedUrl:
         raise InvalidUrl
 
     # Keep the path and query as written to avoid matching a different resource.
+    # Credentials before '@' do not change the destination host, so they are omitted from
+    # the reputation key; otherwise adding userinfo would let a listed URL evade a match.
+    # The userinfo indicator still reports their presence without exposing their value.
     key_port = f":{port}" if port is not None and port != DEFAULT_PORTS[parsed.scheme] else ""
     key_query = f"?{parsed.query}" if "?" in value.partition("#")[0] else ""
-    lookup_key = f"{parsed.scheme}://{userinfo}{separator}{key_host}{key_port}{parsed.path or '/'}{key_query}"
+    lookup_key = f"{parsed.scheme}://{key_host}{key_port}{parsed.path or '/'}{key_query}"
     return ParsedUrl(
         scheme=parsed.scheme,
         hostname=hostname,
