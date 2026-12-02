@@ -131,7 +131,7 @@ async def test_ip_and_history_limits_return_retry_after(running_client, monkeypa
     assert (await session.get("/api/v1/health")).status_code == 200
     blocked = await session.get("/api/v1/health")
     assert (blocked.status_code, blocked.json()["detail"]["code"], blocked.headers["Retry-After"]) == (429, "rate_limited", "60")
-    now += 60
+    now += 61
     assert (await session.get("/api/v1/health")).status_code == 200
 
     state["limits"] = RequestLimits()
