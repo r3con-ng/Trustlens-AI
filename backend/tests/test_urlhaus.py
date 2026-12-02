@@ -1,4 +1,6 @@
+import asyncio
 import csv
+import json
 import socket
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -12,6 +14,8 @@ from backend.app.api import routes as routes_module
 from backend.app.engines.url_parser import parse_url
 from backend.app.history import HistoryUnavailable
 from backend.app.intelligence.urlhaus import (
+    DOWNLOAD_TIMEOUT_SECONDS,
+    REFRESH_BUDGET_SECONDS,
     FeedError, FeedState, build_feed, download_urlhaus_feed, feed_from_snapshot, load_urlhaus_feed_bytes,
 )
 from backend.app.main import app
@@ -110,7 +114,6 @@ async def test_urlhaus_no_match_does_not_cover_other_resources_on_same_host(fres
     async with urlhaus_client() as client:
         for url in (
             LISTED_URL.replace("https://", "http://"),
-            LISTED_URL.replace(".example/", ".example./"),
             LISTED_URL.replace("/Release", "/release"),
             LISTED_URL.replace("%2F", "/"),
             "https://files.example/Release",
@@ -129,6 +132,27 @@ async def test_urlhaus_no_match_does_not_cover_other_resources_on_same_host(fres
         assert with_credentials.json()["intelligence"]["status"] == "no_match"
         assert with_credentials.json()["assessment"] == "suspicious"
         assert "private-password" not in with_credentials.text
+
+
+async def test_trailing_dot_host_is_canonicalized_for_exact_urlhaus_matching(fresh_feed):
+    async with urlhaus_client() as client:
+        response = await client.post(SCAN_PATH, json={
+            "url": LISTED_URL.replace(".example/", ".example./"),
+        })
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["target"] == {"hostname": "files.example", "port": None}
+    assert report["intelligence"]["status"] == "match"
+    assert report["assessment"] == "suspicious"
+    assert "urlhaus_match" in {item["name"] for item in report["indicators"]}
+
+
+def test_parser_canonicalizes_the_trailing_dot_in_the_lookup_key():
+    assert (
+        parse_url("https://files.example./Release?ref=private%2Fref").lookup_key
+        == parse_url("https://files.example/Release?ref=private%2Fref").lookup_key
+    )
 
 
 @pytest.mark.parametrize("feed_state", ["missing", "malformed", "stale", "future"])
@@ -351,3 +375,52 @@ async def test_refresh_failure_keeps_the_previous_snapshot(tmp_path, monkeypatch
         )
     assert response.status_code == 503
     assert store.feed is existing and history.saved is None
+
+
+def test_refresh_time_budget_fits_the_function_duration():
+    root = Path(__file__).resolve().parents[2]
+    config = json.loads((root / "vercel.json").read_text())
+    max_duration = config["functions"]["app.py"]["maxDuration"]
+
+    assert DOWNLOAD_TIMEOUT_SECONDS < REFRESH_BUDGET_SECONDS
+    assert REFRESH_BUDGET_SECONDS + 5 <= max_duration
+
+
+@pytest.mark.parametrize("slow_stage", ["download", "save"])
+async def test_refresh_time_budget_covers_download_and_save(tmp_path, monkeypatch, slow_stage):
+    updated_at = datetime.now(UTC).replace(microsecond=0)
+    path = tmp_path / "recent.csv"
+    write_feed(path, updated_at)
+    existing = load_urlhaus_feed_bytes(path.read_bytes())
+    secret = "cron-test-secret"
+    monkeypatch.setenv("CRON_SECRET", secret)
+    monkeypatch.setenv("URLHAUS_AUTH_KEY", "test-auth-key")
+    monkeypatch.setattr(routes_module, "REFRESH_BUDGET_SECONDS", 0.05)
+
+    async def slow_download(key, *, transport=None):
+        await asyncio.sleep(0.2)
+        return path.read_bytes()
+
+    async def fast_download(key, *, transport=None):
+        return path.read_bytes()
+
+    class SlowHistory(RecordingHistory):
+        async def save_feed(self, *args):
+            await asyncio.sleep(0.2)
+
+    if slow_stage == "download":
+        monkeypatch.setattr(routes_module, "download_urlhaus_feed", slow_download)
+        history = RecordingHistory()
+    else:
+        monkeypatch.setattr(routes_module, "download_urlhaus_feed", fast_download)
+        history = SlowHistory()
+    store = FeedState(existing)
+
+    async with state_client({"urlhaus": store, "history": history}) as client:
+        response = await client.get(
+            "/api/v1/maintenance/refresh-urlhaus", headers={"Authorization": f"Bearer {secret}"},
+        )
+
+    assert response.status_code == 503
+    assert store.feed is existing
+

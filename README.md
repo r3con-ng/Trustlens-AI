@@ -1,6 +1,6 @@
 # TrustLens AI 2.0
 
-**Pause. Check. Then decide.** TrustLens checks for warning signs in suspicious links and communications, with English, Hindi, and Hinglish rules and an English/Hindi interface. The [dashboard](http://127.0.0.1:5173/dashboard) links all five scanners, recent threat-feed status, opt-in history, privacy settings, and the methodology.
+**Pause. Check. Then decide.** TrustLens checks for warning signs in suspicious links and communications, with English, Hindi, and Hinglish rules and an English/Hindi interface. The [dashboard](frontend/src/routes/DashboardPage.tsx) links all five scanners, recent threat-feed status, opt-in history, privacy settings, and the methodology.
 
 | Scanner | Page | Input and checks |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Reports distinguish **Suspicious** from **Inconclusive**, explain the checks and
 
 ## Run locally
 
-Use Node.js 20.19+ or 22.12+, Python 3.12 for parity with Vercel, and [uv](https://docs.astral.sh/uv/). From `Prototype/Trustlens AI 2.0/`:
+Use Node.js 20.19+ or 22.12+, Python 3.12 for parity with Vercel, and [uv](https://docs.astral.sh/uv/). From the repository root:
 
 ```sh
 mkdir -p .cache/tmp

@@ -4,8 +4,8 @@
   "buildCommand": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build",
   "functions": {
     "app.py": {
-      "maxDuration": 15,
-      "includeFiles": "backend/{app/ml/artifacts/*.json,feeds/recent.csv}",
+      "maxDuration": 30,
+      "includeFiles": "{backend/{app/ml/artifacts/*.json,feeds/recent.csv},ml/evaluation.json}",
       "excludeFiles": "frontend/node_modules/**"
     }
   },

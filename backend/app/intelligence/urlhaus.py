@@ -20,6 +20,11 @@ from ..engines.url_parser import SCHEME, InvalidUrl, parse_url
 MAX_FEED_BYTES = 128 * 1024 * 1024
 MAX_FEED_AGE = timedelta(hours=24)
 MAX_CLOCK_SKEW = timedelta(minutes=5)
+# The refresh route must finish inside the function's configured duration. Download,
+# parsing, and the database write share this budget; see vercel.json's maxDuration.
+REFRESH_BUDGET_SECONDS = 25.0
+DOWNLOAD_TIMEOUT_SECONDS = 12.0
+HTTP_TIMEOUT_SECONDS = 10.0
 UPDATED_PATTERN = re.compile(r"^#+\s*Last updated:\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*\(UTC\)")
 EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports"
 DIGEST_BYTES = 16
@@ -139,7 +144,9 @@ def _describe(body: bytes) -> str:
 async def download_urlhaus_feed(auth_key: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:
     """Download the current snapshot. The key stays in the URL path, so never log the request URL."""
     url = f"{EXPORT_URL}/{quote(auth_key, safe='')}/recent.csv"
-    async with asyncio.timeout(13), httpx.AsyncClient(transport=transport, timeout=11, trust_env=False) as client:
+    async with asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS), httpx.AsyncClient(
+        transport=transport, timeout=HTTP_TIMEOUT_SECONDS, trust_env=False,
+    ) as client:
         async with client.stream("GET", url, headers={"Accept": "text/csv", "Accept-Encoding": "identity"}) as response:
             content_type = response.headers.get("content-type", "")
             body = bytearray()

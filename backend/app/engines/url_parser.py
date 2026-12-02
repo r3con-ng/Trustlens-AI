@@ -66,8 +66,9 @@ def parse_url(raw: str) -> ParsedUrl:
             key_host = f"[{hostname}]"
             ip_host = True
         else:
-            key_host = idna.encode(raw_host, uts46=True, std3_rules=True).decode("ascii")
-            hostname = key_host.removesuffix(".")
+            # A trailing dot is the same DNS name; canonicalize it in the exact-match key too.
+            key_host = idna.encode(raw_host, uts46=True, std3_rules=True).decode("ascii").removesuffix(".")
+            hostname = key_host
             try:
                 ipaddress.IPv4Address(hostname)
                 ip_host = True

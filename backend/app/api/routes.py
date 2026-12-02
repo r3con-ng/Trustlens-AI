@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from datetime import UTC, datetime
@@ -9,7 +10,13 @@ import httpx
 from fastapi import APIRouter, HTTPException, Path, Request, Response
 
 from ..history import History, HistoryUnavailable
-from ..intelligence.urlhaus import FeedState, UrlhausFeed, download_urlhaus_feed, load_urlhaus_feed_bytes
+from ..intelligence.urlhaus import (
+    REFRESH_BUDGET_SECONDS,
+    FeedState,
+    UrlhausFeed,
+    download_urlhaus_feed,
+    load_urlhaus_feed_bytes,
+)
 from ..ml.models import MODEL_NAMES, Models
 from ..orchestrator import active_feed, history_owner, run_scan, service
 from .errors import api_error
@@ -164,10 +171,11 @@ async def refresh_urlhaus(request: Request) -> Response:
     if not key or store is None or history is None:
         raise HTTPException(status_code=503)
     try:
-        feed = load_urlhaus_feed_bytes(await download_urlhaus_feed(key))
-        if feed.updated_at is None:
-            raise ValueError("URLhaus CSV has no timestamp")
-        await history.save_feed(feed.updated_at, feed.digests, feed.count)
+        async with asyncio.timeout(REFRESH_BUDGET_SECONDS):
+            feed = load_urlhaus_feed_bytes(await download_urlhaus_feed(key))
+            if feed.updated_at is None:
+                raise ValueError("URLhaus CSV has no timestamp")
+            await history.save_feed(feed.updated_at, feed.digests, feed.count)
     except (httpx.HTTPError, HistoryUnavailable, TimeoutError, ValueError) as exc:
         logger.warning(json.dumps({
             "event": "urlhaus_refresh_failed", "error_type": type(exc).__name__,

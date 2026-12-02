@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
 from .features import FEATURE_SCHEMA, TEXT_DIMENSIONS, URL_FEATURES
+from .promotion import DEFAULT_EVALUATION, check_promotion, evaluation_digest
 
 ARTIFACTS = Path(__file__).with_name("artifacts")
 ModelKind = Literal["url", "message"]
@@ -39,7 +40,11 @@ class Models:
     supporting: frozenset[ModelKind] = field(default_factory=frozenset)
 
 
-def load_models(mode: str, path: Path = ARTIFACTS) -> Models:
+def load_models(
+    mode: str,
+    path: Path = ARTIFACTS,
+    evaluation_path: Path = DEFAULT_EVALUATION,
+) -> Models:
     if mode == "off":
         return Models()
     if mode not in {"shadow", "supporting"}:
@@ -50,6 +55,18 @@ def load_models(mode: str, path: Path = ARTIFACTS) -> Models:
     except (OSError, ValueError):
         logger.warning("Could not load the TrustLens model registry.")
         return Models(mode=mode)
+
+    evaluation: dict | None = None
+    digest: str | None = None
+    if mode == "supporting":
+        try:
+            evaluation = json.loads(evaluation_path.read_bytes())
+            digest = evaluation_digest(evaluation_path)
+            if not isinstance(evaluation, dict):
+                raise ValueError("Evaluation must be an object")
+        except (OSError, ValueError):
+            logger.warning("Could not load the model evaluation; no artifact can be promoted.")
+            evaluation = digest = None
 
     classifiers: dict[ModelKind, LinearModel] = {}
     supporting: set[ModelKind] = set()
@@ -65,7 +82,19 @@ def load_models(mode: str, path: Path = ARTIFACTS) -> Models:
                 raise ValueError("Incompatible feature schema")
             classifiers[kind] = model
             if registry[kind].get("supporting") is True:
-                supporting.add(kind)
+                if evaluation is None or digest is None:
+                    logger.warning(
+                        "Model %s is marked supporting but has no reviewed evaluation.", kind,
+                    )
+                else:
+                    check = check_promotion(kind, evaluation.get(kind, {}), registry[kind], digest)
+                    if check.approved:
+                        supporting.add(kind)
+                    else:
+                        logger.warning(
+                            "Model %s is marked supporting but failed promotion: %s",
+                            kind, "; ".join(check.reasons),
+                        )
         except (OSError, ValueError, TypeError, KeyError):
             logger.warning("Could not load the TrustLens %s model.", kind)
     return Models(mode=mode, classifiers=classifiers, supporting=frozenset(supporting))

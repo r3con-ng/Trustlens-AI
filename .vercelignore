@@ -8,6 +8,7 @@ backend/sql/
 frontend/dist/
 frontend/node_modules/
 frontend/tests/
-/ml/
+/ml/*
+!/ml/evaluation.json
 /backend/feeds/*
 !/backend/feeds/recent.csv
