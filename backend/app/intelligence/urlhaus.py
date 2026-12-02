@@ -29,6 +29,9 @@ UPDATED_PATTERN = re.compile(r"^#+\s*Last updated:\s*(\d{4}-\d{2}-\d{2} \d{2}:\d
 EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports"
 DIGEST_BYTES = 16
 logger = logging.getLogger(__name__)
+# httpx logs the full request URL at INFO, and the Auth-Key is part of the export path.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def _digest(url_key: str) -> bytes:

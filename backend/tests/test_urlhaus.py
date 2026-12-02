@@ -1,6 +1,7 @@
 import asyncio
 import csv
 import json
+import logging
 import socket
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -259,6 +260,18 @@ async def test_refresh_diagnostics_describe_the_body_without_the_key():
         load_urlhaus_feed_bytes(b"PK\x03\x04binary")
     message = str(error.value)
     assert "zip" in message and "head=504b0304" in message
+
+
+async def test_download_does_not_log_the_auth_key(caplog):
+    def ok(request):
+        assert request.url.path.endswith("/secret-key/recent.csv")
+        return Response(200, text="# abuse.ch URLhaus Database Dump (CSV)\n")
+
+    with caplog.at_level(logging.INFO):
+        body = await download_urlhaus_feed("secret-key", transport=MockTransport(ok))
+
+    assert body.startswith(b"# abuse.ch")
+    assert "secret-key" not in caplog.text
 
 
 def test_gzip_body_is_reported_as_gzip():
