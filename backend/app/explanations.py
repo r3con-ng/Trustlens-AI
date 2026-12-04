@@ -52,12 +52,21 @@ class OpenRouter:
                 ],
             },
         ) as response:
-            response.raise_for_status()
             body = bytearray()
             async for chunk in response.aiter_bytes(4096):
                 body.extend(chunk)
                 if len(body) > MAX_RESPONSE_BYTES:
                     raise ValueError("Explanation response too large")
+            if response.is_error:
+                # A streamed response is closed and unread when this context exits, so
+                # attach the captured body to a buffered copy for the caller's diagnostics.
+                raise httpx.HTTPStatusError(
+                    f"OpenRouter returned HTTP {response.status_code} {response.reason_phrase}",
+                    request=response.request,
+                    response=httpx.Response(
+                        response.status_code, content=bytes(body), request=response.request,
+                    ),
+                )
         try:
             content = json.loads(body)["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:

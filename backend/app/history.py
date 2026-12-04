@@ -47,9 +47,13 @@ class History:
         self.pool = AsyncConnectionPool(dsn, kwargs=options, open=False, min_size=0, max_size=4, timeout=pool_timeout, name="trustlens")
 
     @asynccontextmanager
-    async def connection(self, owner: str | None = None, *, statement_timeout: int = 1500):
+    async def connection(
+        self, owner: str | None = None, *, statement_timeout: int = 1500,
+        transaction_timeout: float | None = None,
+    ):
+        timeout = self.transaction_timeout if transaction_timeout is None else transaction_timeout
         try:
-            async with asyncio.timeout(self.transaction_timeout), self.pool.connection() as connection:
+            async with asyncio.timeout(timeout), self.pool.connection() as connection:
                 await connection.execute("SELECT set_config('statement_timeout', %s, true)", (f"{statement_timeout}ms",))
                 if owner is not None:
                     await connection.execute("SELECT set_config('trustlens.owner', %s, true)", (owner,))
@@ -58,7 +62,7 @@ class History:
             logger.warning("TrustLens history transaction failed.")
             raise HistoryUnavailable from None
 
-    async def save(self, owner: str, report: ScanReport) -> None:
+    async def save(self, owner: str, report: ScanReport) -> bool:
         # The base report has no sender, destination, embedded links, or submitted content.
         safe_report = report.model_dump(mode="json", include=set(ScanReport.model_fields) - {"history_status"})
         if isinstance(report, TextScanReport):
@@ -81,6 +85,13 @@ class History:
                     ORDER BY created_at DESC, scan_id DESC OFFSET %s
                 )""", (owner, MAX_REPORTS),
             )
+            # A report with an old created_at can be evicted by its own cap cleanup.
+            cursor = await connection.execute(
+                """SELECT 1 FROM public.trustlens_scan_reports
+                   WHERE owner_digest = %s AND scan_id = %s AND expires_at > now()""",
+                (owner, report.scan_id),
+            )
+            return await cursor.fetchone() is not None
 
     async def list(self, owner: str) -> list[SavedScanItem]:
         async with self.connection(owner) as connection:
@@ -124,7 +135,8 @@ class History:
             return result.rowcount == 1
 
     async def purge_expired(self) -> None:
-        async with self.connection() as connection:
+        # Maintenance runs outside the request path and may need to delete a large batch.
+        async with self.connection(statement_timeout=15_000, transaction_timeout=20) as connection:
             await connection.execute("SELECT public.trustlens_purge_expired()")
 
     async def load_feed(self) -> tuple[datetime, bytes, int] | None:

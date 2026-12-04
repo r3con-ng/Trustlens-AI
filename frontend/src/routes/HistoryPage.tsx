@@ -45,7 +45,7 @@ function HistoryList({ language }: { language: Language }) {
       </ul>
       <div className="workspace-actions">
         <button className="workspace-button" type="button" disabled={deleting} onClick={clearHistory}>{copy.deleteAll}</button>
-        {failed && <p className="scan-error" role="alert">{copy.loadFailed}</p>}
+        {failed && <p className="scan-error" role="alert">{copy.actionFailed}</p>}
       </div>
     </>
   );
@@ -105,7 +105,7 @@ function SavedReport({ id, language }: { id: string; language: Language }) {
           ))}
         </div>
         {action === "sent" && <p role="status">{copy.feedbackDone}</p>}
-        {action === "failed" && <p className="scan-error" role="alert">{copy.loadFailed}</p>}
+        {action === "failed" && <p className="scan-error" role="alert">{copy.actionFailed}</p>}
         <button className="workspace-button" type="button" disabled={action === "pending"} onClick={() => update()}>{copy.deleteReport}</button>
       </section>
     </>

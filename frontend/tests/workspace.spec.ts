@@ -38,6 +38,15 @@ test("opted-in reports can be reopened, reviewed and deleted from the same brows
     await otherBrowser.close();
   }
 
+  await page.route("**/api/v1/feedback", (route) => route.fulfill({
+    status: 500,
+    contentType: "application/json",
+    body: JSON.stringify({ detail: { code: "service_unavailable" } }),
+  }));
+  await page.getByRole("button", { name: "Helpful", exact: true }).click();
+  await expect(page.getByText("Couldn’t update this report. Try again.")).toBeVisible();
+  await page.unroute("**/api/v1/feedback");
+
   await page.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(page.getByText("Feedback saved for review.")).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());

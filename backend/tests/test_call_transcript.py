@@ -33,6 +33,7 @@ SCAN_PATH = "/api/v1/analyze/call-transcript"
         "mixed", "suspicious", {"account_threat": "low", "safe_account_transfer": "medium"},
     ),
     ("Don't transfer money to a safe account.", "en", "inconclusive", {"payment_request": "low"}),
+    ("Caller: No registration fee is required.", "en", "inconclusive", {"payment_request": "low"}),
     ("123 🙂", "unknown", "inconclusive", {}),
 ])
 async def test_call_tactics_and_context(transcript, language, assessment, indicators, client):

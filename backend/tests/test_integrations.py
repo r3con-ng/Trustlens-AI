@@ -80,6 +80,21 @@ async def test_provider_failure_preserves_local_report(mock_openrouter, result):
     assert "private-password" not in response.text and "private-token" not in response.text
 
 
+async def test_streamed_provider_error_preserves_local_report(mock_openrouter):
+    def provider(request):
+        # Real HTTP errors arrive as closed streams; only a buffered body can be logged.
+        return httpx.Response(
+            429,
+            headers={"content-type": "application/json"},
+            stream=httpx.ByteStream(b'{"error":{"message":"rate limited"}}'),
+            request=request,
+        )
+
+    response = await mock_openrouter(provider).post(SCAN_URL, json=EXAMPLE)
+    assert response.status_code == 200
+    assert explanation_check(response.json())["status"] == "not_available"
+
+
 async def test_explanation_budget_skips_reports_with_too_few_findings(mock_openrouter):
     calls = 0
 

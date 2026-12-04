@@ -1,5 +1,6 @@
 import asyncio
 import os
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from secrets import token_hex
 
@@ -56,6 +57,19 @@ async def test_configured_database_outage_does_not_interrupt_scans(running_clien
     assert response.json()["assessment"] == "suspicious"
     assert response.json()["history_status"] == "unavailable"
     assert (await session.get(SCANS, headers=headers)).status_code == 503
+
+
+@pytest.mark.usefixtures("database")
+async def test_scan_marks_report_unavailable_when_capacity_evicts_it(running_client, monkeypatch):
+    session, state = running_client
+
+    async def evicted(_owner, _report):
+        return False
+
+    monkeypatch.setattr(state["history"], "save", evicted)
+    response = await session.post(SCAN, headers=new_owner_headers(), json={"url": EXAMPLE, "save_report": True})
+    assert response.status_code == 200
+    assert response.json()["history_status"] == "unavailable"
 
 
 async def test_hosted_history_requires_retention_configuration(monkeypatch):
@@ -126,6 +140,10 @@ async def test_history_caps_concurrent_saves_and_purge_removes_reports_and_feedb
         saved = await history.list(owner)
         assert [item.scan_id for item in saved] == [report.scan_id for report in reversed(reports[2:])]
 
+        stale = analyze_url("https://example.test").model_copy(update={"created_at": now - timedelta(days=1)})
+        assert await history.save(owner, stale) is False
+        assert stale.scan_id not in {item.scan_id for item in await history.list(owner)}
+
         report_id = reports[-1].scan_id
         feedback = {"scan_id": report_id, "verdict": "helpful"}
         assert (await session.post(f"{API}/feedback", json=feedback, headers=headers)).status_code == 204
@@ -142,6 +160,24 @@ async def test_history_caps_concurrent_saves_and_purge_removes_reports_and_feedb
                 assert await cursor.fetchone() is None
     finally:
         await history.delete(owner)
+
+
+@pytest.mark.usefixtures("database")
+async def test_purge_uses_extended_timeouts(running_client, monkeypatch):
+    _, state = running_client
+    history = state["history"]
+    seen: dict[str, int] = {}
+    original = history.connection
+
+    @asynccontextmanager
+    async def recording(owner=None, **kwargs):
+        seen.update(kwargs)
+        async with original(owner, **kwargs) as connection:
+            yield connection
+
+    monkeypatch.setattr(history, "connection", recording)
+    await history.purge_expired()
+    assert seen == {"statement_timeout": 15_000, "transaction_timeout": 20}
 
 
 @pytest.mark.usefixtures("database")

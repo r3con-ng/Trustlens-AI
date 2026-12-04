@@ -134,8 +134,8 @@ async def run_scan(request: Request, payload: ScanInput) -> ScanReport:
         report.history_status = "unavailable"
         if history is not None:
             try:
-                await history.save(owner, report)
-                report.history_status = "saved"
+                if await history.save(owner, report):
+                    report.history_status = "saved"
             except HistoryUnavailable:
                 pass
 

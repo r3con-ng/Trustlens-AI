@@ -38,7 +38,7 @@ The interface follows the device theme until a manual override is selected. The 
 
 ## Configure optional services
 
-Set these variables for **FastAPI** before startup. None are needed to run the rule-based scanners. Use separate settings and credentials for local, preview, and production.
+Set these variables for **FastAPI** before startup. None are needed to run the rule-based scanners. Use separate settings and credentials for local, preview, and production. See [`.env.example`](.env.example) for a template.
 
 | Environment variable | Purpose |
 | --- | --- |
@@ -60,7 +60,7 @@ Matching normalizes only DNS-equivalent host spellings and HTTP defaults: the sc
 
 ### Private history and feedback
 
-Run [`backend/sql/001_history.sql`](backend/sql/001_history.sql) and [`backend/sql/002_urlhaus.sql`](backend/sql/002_urlhaus.sql) as the migration role that owns the tables, using a direct PostgreSQL connection (`psql -v ON_ERROR_STOP=1 -f backend/sql/001_history.sql -f backend/sql/002_urlhaus.sql`). Create a separate login role for the application with no ownership, superuser role, or `BYPASSRLS` privilege. Grant only:
+Run [`backend/sql/001_history.sql`](backend/sql/001_history.sql) and [`backend/sql/002_urlhaus.sql`](backend/sql/002_urlhaus.sql) as the migration role that owns the tables, using a direct PostgreSQL connection (`psql -v ON_ERROR_STOP=1 -f backend/sql/001_history.sql -f backend/sql/002_urlhaus.sql`). Or set `TRUSTLENS_MIGRATION_DATABASE_URL` and run `scripts/migrate.sh`. Create a separate login role for the application with no ownership, superuser role, or `BYPASSRLS` privilege. Grant only:
 
 ```sql
 GRANT USAGE ON SCHEMA public TO trustlens_app;
@@ -124,6 +124,8 @@ npm --prefix frontend run build
 ```
 
 On port 4180, verify a scanner deep link, `/api/v1/health`, an unknown API path (JSON 404), and a missing asset (404). Use the hosted preview to confirm Vercel routing and response headers. Vercel CLI 66.6.0 in local mode can stop the Python worker while a browser is loading assets; run `app:app` directly for local browser checks.
+
+After deploying a protected preview, run `TRUSTLENS_SMOKE_BASE_URL=https://your-preview.example CRON_SECRET=... scripts/smoke.sh` to check routing, security headers, history authentication, and maintenance authentication.
 
 1. Link the approved Vercel project with this directory as the project root. If connecting Git, import a repository that contains this directory and set its Root Directory accordingly. Use Node.js 22 or 24 and the Python version in `.python-version`. Enable Deployment Protection before uploading the first build.
 2. Migrate the preview database and configure the needed server-side variables. Run `vercel deploy --dry` to inspect the proposed framework and uploads, then deploy a protected preview. Check public asset routing, response headers, database TLS and role, provider responses, bundle size, cold starts, and logs. A local preview does not verify those hosted behaviors.

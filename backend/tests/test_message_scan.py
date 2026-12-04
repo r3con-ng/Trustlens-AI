@@ -23,6 +23,7 @@ SCAN_PATH = "/api/v1/analyze/message"
     }),
     ("Your job offer is ready. Pay the registration fee.", "en", "suspicious", {"recruitment_fee": "medium"}),
     ("No fee is required for this job.", "en", "inconclusive", {"recruitment_fee": "low"}),
+    ("No registration fee is required.", "en", "inconclusive", {"payment_request": "low"}),
     ("123 🙂", "unknown", "inconclusive", {}),
 ])
 async def test_tactics_distinguish_requests_from_context(text, language, assessment, indicators, client):

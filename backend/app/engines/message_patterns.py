@@ -49,7 +49,9 @@ JOB = phrases(r"jobs?|internships?|offer letter|recruit(?:er|ment)|joining|न�
 FEE = phrases(r"fees?|charges?|deposit|registration payment|फीस|फ़ीस|शुल्क|जमा राशि")
 HIRING_FEE_CONTEXT = phrases(r"(?:registration|joining|training|processing|application) fees?|security deposit|रजिस्ट्रेशन फीस|पंजीकरण शुल्क")
 NEGATED = phrases(
-    r"do not|don’t|don't|never|no need|no (?:fees?|charges?|deposit|payment)|not required|without|मत|नहीं|न|बिना|mat|nahi|nahin"
+    r"do not|don’t|don't|never|no need|"
+    r"no (?:\w+ ){0,2}(?:fees?|charges?|deposit|payment)|"
+    r"not required|without|मत|नहीं|न|बिना|mat|nahi|nahin"
 )
 SENDER_SUBJECT = re.compile(
     rf"(?<![{WORD}])(?:we|i|the (?:app|bank|service))(?: (?:will|can|may|must)|['’]ll)? $"
