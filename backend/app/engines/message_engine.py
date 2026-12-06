@@ -3,7 +3,11 @@ from uuid import uuid4
 
 from ..api.schemas import Check, EmbeddedUrl, Indicator, MessageScanReport
 from ..intelligence.urlhaus import UrlhausFeed
-from .embedded_urls import embedded_link_check, embedded_reputation, inspect_embedded_links
+from .embedded_urls import (
+    embedded_link_check,
+    embedded_reputation,
+    inspect_embedded_links,
+)
 from .evidence import text
 from .message_patterns import estimate_language, message_indicators, normalize_prose
 

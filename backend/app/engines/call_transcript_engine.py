@@ -3,10 +3,21 @@ from uuid import uuid4
 
 from ..api.schemas import CallTranscriptReport, Check, Indicator
 from ..intelligence.urlhaus import UrlhausFeed
-from .embedded_urls import embedded_link_check, embedded_reputation, inspect_embedded_links
+from .embedded_urls import (
+    embedded_link_check,
+    embedded_reputation,
+    inspect_embedded_links,
+)
 from .evidence import signal, text
 from .message_engine import warrants_review
-from .message_patterns import NEGATED, estimate_language, message_indicators, normalize_prose, phrases, prose_clauses
+from .message_patterns import (
+    NEGATED,
+    estimate_language,
+    message_indicators,
+    normalize_prose,
+    phrases,
+    prose_clauses,
+)
 
 AUTHORITY_CLAIM = phrases(
     r"(?<!not )(?:calling|speaking|i am|i['’]m|we are|we['’]re) from "

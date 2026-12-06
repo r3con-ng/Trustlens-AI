@@ -17,7 +17,12 @@ from backend.app.history import HistoryUnavailable
 from backend.app.intelligence.urlhaus import (
     DOWNLOAD_TIMEOUT_SECONDS,
     REFRESH_BUDGET_SECONDS,
-    FeedError, FeedState, build_feed, download_urlhaus_feed, feed_from_snapshot, load_urlhaus_feed_bytes,
+    FeedError,
+    FeedState,
+    build_feed,
+    download_urlhaus_feed,
+    feed_from_snapshot,
+    load_urlhaus_feed_bytes,
 )
 from backend.app.main import app
 

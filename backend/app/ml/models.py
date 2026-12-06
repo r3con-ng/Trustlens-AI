@@ -63,8 +63,8 @@ def load_models(
             evaluation = json.loads(evaluation_path.read_bytes())
             digest = evaluation_digest(evaluation_path)
             if not isinstance(evaluation, dict):
-                raise ValueError("Evaluation must be an object")
-        except (OSError, ValueError):
+                raise TypeError("Evaluation must be an object")
+        except (OSError, TypeError, ValueError):
             logger.warning("Could not load the model evaluation; no artifact can be promoted.")
             evaluation = digest = None
 

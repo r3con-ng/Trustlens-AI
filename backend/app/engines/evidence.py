@@ -1,4 +1,10 @@
-from ..api.schemas import Indicator, IndicatorName, IndicatorSource, LocalizedText, Severity
+from ..api.schemas import (
+    Indicator,
+    IndicatorName,
+    IndicatorSource,
+    LocalizedText,
+    Severity,
+)
 
 
 def text(en: str, hi: str) -> LocalizedText:

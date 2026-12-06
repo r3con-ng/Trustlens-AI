@@ -6,7 +6,7 @@ from email.parser import BytesParser
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
-from ..api.schemas import Check, EmailScanReport, MAX_EMAIL_LENGTH
+from ..api.schemas import MAX_EMAIL_LENGTH, Check, EmailScanReport
 from ..intelligence.urlhaus import UrlhausFeed
 from .evidence import signal, text
 from .message_engine import analyze_message

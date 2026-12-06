@@ -5,7 +5,10 @@ import pytest
 
 from backend.app.ml.models import ARTIFACTS, load_models
 from backend.app.ml.promotion import (
-    DEFAULT_EVALUATION, check_promotion, evaluation_digest, training_registry_entry,
+    DEFAULT_EVALUATION,
+    check_promotion,
+    evaluation_digest,
+    training_registry_entry,
 )
 
 pytestmark = pytest.mark.anyio

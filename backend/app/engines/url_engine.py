@@ -3,7 +3,15 @@ from datetime import UTC, datetime
 from urllib.parse import unquote
 from uuid import uuid4
 
-from ..api.schemas import Check, EmbeddedUrl, Indicator, Intelligence, UrlhausIntelligence, UrlScanReport, UrlTarget
+from ..api.schemas import (
+    Check,
+    EmbeddedUrl,
+    Indicator,
+    Intelligence,
+    UrlhausIntelligence,
+    UrlScanReport,
+    UrlTarget,
+)
 from ..intelligence.urlhaus import UrlhausFeed
 from .evidence import signal, text
 from .url_parser import DEFAULT_PORTS, ParsedUrl, parse_url

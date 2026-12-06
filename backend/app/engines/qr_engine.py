@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from ..api.schemas import Check, MAX_URL_LENGTH, QrScanReport
+from ..api.schemas import MAX_URL_LENGTH, Check, QrScanReport
 from ..intelligence.urlhaus import UrlhausFeed
 from .evidence import signal, text
 from .url_engine import analyze_parsed_url

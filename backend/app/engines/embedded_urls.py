@@ -2,7 +2,13 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from ..api.schemas import Check, EmbeddedUrl, Intelligence, MAX_URL_LENGTH, UrlhausIntelligence
+from ..api.schemas import (
+    MAX_URL_LENGTH,
+    Check,
+    EmbeddedUrl,
+    Intelligence,
+    UrlhausIntelligence,
+)
 from ..intelligence.urlhaus import UrlhausFeed
 from .evidence import text
 from .url_engine import inspect_url, reputation_check

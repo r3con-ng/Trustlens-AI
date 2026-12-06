@@ -3,14 +3,19 @@ import json
 import logging
 from datetime import UTC, datetime
 from time import monotonic, perf_counter
-from typing import TypeVar
 
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 
 from .api.errors import api_error, rate_limit_error
 from .api.schemas import (
-    CallTranscriptRequest, EmailScanRequest, MessageScanRequest, QrScanRequest, ScanReport, TextScanReport, UrlScanRequest,
+    CallTranscriptRequest,
+    EmailScanRequest,
+    MessageScanRequest,
+    QrScanRequest,
+    ScanReport,
+    TextScanReport,
+    UrlScanRequest,
 )
 from .engines.call_transcript_engine import analyze_call_transcript
 from .engines.email_engine import InvalidEmail, analyze_email
@@ -26,12 +31,11 @@ from .ml.evidence import assess_model
 from .ml.models import Models
 
 ScanInput = UrlScanRequest | MessageScanRequest | CallTranscriptRequest | EmailScanRequest | QrScanRequest
-Service = TypeVar("Service")
 RELOAD_BACKOFF = 300.0
 logger = logging.getLogger("uvicorn.error").getChild("trustlens")
 
 
-def service(request: Request, name: str, default: Service) -> Service:
+def service[Service](request: Request, name: str, default: Service) -> Service:
     return getattr(request.state, name, default)
 
 

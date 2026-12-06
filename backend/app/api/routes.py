@@ -21,9 +21,22 @@ from ..ml.models import MODEL_NAMES, Models
 from ..orchestrator import active_feed, history_owner, run_scan, service
 from .errors import api_error
 from .schemas import (
-    CallTranscriptReport, CallTranscriptRequest, Capabilities, EmailScanReport, EmailScanRequest,
-    ErrorResponse, FeedbackRequest, IntelligenceSummary, MessageScanReport, MessageScanRequest,
-    QrScanReport, QrScanRequest, SavedScanItem, ScanReport, UrlScanReport, UrlScanRequest,
+    CallTranscriptReport,
+    CallTranscriptRequest,
+    Capabilities,
+    EmailScanReport,
+    EmailScanRequest,
+    ErrorResponse,
+    FeedbackRequest,
+    IntelligenceSummary,
+    MessageScanReport,
+    MessageScanRequest,
+    QrScanReport,
+    QrScanRequest,
+    SavedScanItem,
+    ScanReport,
+    UrlScanReport,
+    UrlScanRequest,
 )
 
 router = APIRouter(prefix="/api/v1")

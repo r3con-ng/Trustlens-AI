@@ -25,7 +25,13 @@ from backend.app.engines.message_engine import analyze_message
 from backend.app.engines.message_patterns import estimate_language
 from backend.app.engines.url_engine import inspect_url
 from backend.app.engines.url_parser import InvalidUrl, parse_url
-from backend.app.ml.features import FEATURE_SCHEMA, TEXT_DIMENSIONS, message_features, redact_message, url_features
+from backend.app.ml.features import (
+    FEATURE_SCHEMA,
+    TEXT_DIMENSIONS,
+    message_features,
+    redact_message,
+    url_features,
+)
 from backend.app.ml.models import LinearModel
 from backend.app.ml.promotion import training_registry_entry
 

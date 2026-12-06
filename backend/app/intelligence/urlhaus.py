@@ -147,16 +147,17 @@ def _describe(body: bytes) -> str:
 async def download_urlhaus_feed(auth_key: str, *, transport: httpx.AsyncBaseTransport | None = None) -> bytes:
     """Download the current snapshot. The key stays in the URL path, so never log the request URL."""
     url = f"{EXPORT_URL}/{quote(auth_key, safe='')}/recent.csv"
-    async with asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS), httpx.AsyncClient(
-        transport=transport, timeout=HTTP_TIMEOUT_SECONDS, trust_env=False,
-    ) as client:
-        async with client.stream("GET", url, headers={"Accept": "text/csv", "Accept-Encoding": "identity"}) as response:
-            content_type = response.headers.get("content-type", "")
-            body = bytearray()
-            async for chunk in response.aiter_bytes(65536):
-                body.extend(chunk)
-                if len(body) > MAX_FEED_BYTES:
-                    raise FeedError(f"URLhaus CSV exceeded 128 MiB ({len(body)} bytes read)")
+    async with (
+        asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS),
+        httpx.AsyncClient(transport=transport, timeout=HTTP_TIMEOUT_SECONDS, trust_env=False) as client,
+        client.stream("GET", url, headers={"Accept": "text/csv", "Accept-Encoding": "identity"}) as response,
+    ):
+        content_type = response.headers.get("content-type", "")
+        body = bytearray()
+        async for chunk in response.aiter_bytes(65536):
+            body.extend(chunk)
+            if len(body) > MAX_FEED_BYTES:
+                raise FeedError(f"URLhaus CSV exceeded 128 MiB ({len(body)} bytes read)")
     if response.status_code != 200:
         raise FeedError(f"URLhaus HTTP {response.status_code}: {_provider_message(bytes(body), auth_key)}")
     if not body:

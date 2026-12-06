@@ -1,8 +1,14 @@
 from fastapi import HTTPException
 
 from .schemas import (
-    ErrorCode, ErrorDetail, ErrorResponse, MAX_EMAIL_LENGTH, MAX_MESSAGE_LENGTH, MAX_QR_LENGTH,
-    MAX_TRANSCRIPT_LENGTH, MAX_URL_LENGTH,
+    MAX_EMAIL_LENGTH,
+    MAX_MESSAGE_LENGTH,
+    MAX_QR_LENGTH,
+    MAX_TRANSCRIPT_LENGTH,
+    MAX_URL_LENGTH,
+    ErrorCode,
+    ErrorDetail,
+    ErrorResponse,
 )
 
 MESSAGES: dict[ErrorCode, str] = {
