@@ -110,3 +110,9 @@ scripts/    Database and deployment utilities
 - The included classifiers have not met the project's requirements for use in user-facing decisions.
 
 Contributions and issue reports are welcome. Please include a reproducible example without sharing private messages, credentials, or personal information.
+
+## AI-assisted development
+
+AI tools are part of the development workflow for research, planning, implementation assistance, debugging, integration, and documentation. The project owner directs the work, evaluates suggestions, selects changes, and remains responsible for reviewing and validating the implementation. AI output is not treated as authoritative or automatically correct.
+
+See [AI_WORKFLOW.md](AI_WORKFLOW.md) for the development disclosure and validation boundary. Feature behavior, test coverage, and known limitations remain governed by the documentation above; this disclosure does not imply that every feature is independently verified.
