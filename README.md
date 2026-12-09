@@ -22,7 +22,7 @@ The interface is available in English and Hindi. Message checks also account for
 
 ## How it works
 
-Each scanner combines input-specific checks with a shared reporting layer. URL checks can use a current URLhaus reputation snapshot when configured. An optional language-model integration can help order existing evidence; it does not create new findings. The bundled URL and message classifiers are retained for evaluation and do not affect user-facing results. Their datasets, evaluation, and current limitations are documented in the [model card](ml/README.md).
+Each scanner combines input-specific checks with a shared reporting layer. URL checks can use a current URLhaus reputation snapshot when configured. An optional OpenRouter integration can prioritize existing evidence; it does not create findings or change the assessment. Only explicitly configured free-tier model IDs ending in `:free` are accepted, and the request contains predefined evidence codes, sources, and severity—not submitted text or destination URLs. The bundled URL and message classifiers are retained for evaluation and do not affect user-facing results. Their datasets, evaluation, and current limitations are documented in the [model card](ml/README.md).
 
 A report is marked **Suspicious** or **Inconclusive**. An inconclusive result is not a safety guarantee, and a suspicious result is not a definitive attribution. TrustLens is a decision-support tool, not a replacement for independent verification.
 

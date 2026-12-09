@@ -6,6 +6,7 @@ import pytest
 
 from backend.app.explanations import ENDPOINT, OpenRouter
 from backend.app.limits import EXPLANATION_LIMIT, HISTORY_LIMIT, RequestLimits
+from backend.app.main import app, lifespan
 
 pytestmark = pytest.mark.anyio
 SCAN_URL = "/api/v1/analyze/url"
@@ -135,6 +136,22 @@ async def test_multiple_models_are_tried_in_order_until_one_answers(running_clie
     assert [body["model"] for body in payloads] == ["free/one:free", "free/two:free"]
     assert all("models" not in body and body["provider"] == {"data_collection": "deny"} for body in payloads)
     assert "free/two:free" in explanation_check(report)["detail"]["en"]
+
+
+async def test_openrouter_configuration_rejects_paid_models_and_accepts_free_models(monkeypatch):
+    monkeypatch.setenv("TRUSTLENS_MODELS", "off")
+    monkeypatch.setenv("TRUSTLENS_URLHAUS_CSV", "")
+    monkeypatch.setenv("TRUSTLENS_DATABASE_URL", "")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-provider-key")
+    monkeypatch.setenv("TRUSTLENS_OPENROUTER_MODEL", "provider/paid-model")
+
+    async with lifespan(app) as state:
+        assert state["explanations"] is None
+
+    monkeypatch.setenv("TRUSTLENS_OPENROUTER_MODEL", "free/one:free,free/two:free")
+    async with lifespan(app) as state:
+        assert state["explanations"] is not None
+        assert state["explanations"].models == ["free/one:free", "free/two:free"]
 
 
 async def test_ip_and_history_limits_return_retry_after(running_client, monkeypatch):
