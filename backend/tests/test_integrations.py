@@ -82,7 +82,7 @@ async def test_provider_failure_preserves_local_report(mock_openrouter, result):
 
 async def test_streamed_provider_error_preserves_local_report(mock_openrouter):
     def provider(request):
-        # Real HTTP errors arrive as closed streams; only a buffered body can be logged.
+        # Untrusted streamed error bodies must not be read or logged.
         return httpx.Response(
             429,
             headers={"content-type": "application/json"},

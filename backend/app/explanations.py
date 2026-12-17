@@ -52,21 +52,13 @@ class OpenRouter:
                 ],
             },
         ) as response:
+            # Never read or retain an untrusted provider error body for diagnostics.
+            response.raise_for_status()
             body = bytearray()
             async for chunk in response.aiter_bytes(4096):
                 body.extend(chunk)
                 if len(body) > MAX_RESPONSE_BYTES:
                     raise ValueError("Explanation response too large")
-            if response.is_error:
-                # A streamed response is closed and unread when this context exits, so
-                # attach the captured body to a buffered copy for the caller's diagnostics.
-                raise httpx.HTTPStatusError(
-                    f"OpenRouter returned HTTP {response.status_code} {response.reason_phrase}",
-                    request=response.request,
-                    response=httpx.Response(
-                        response.status_code, content=bytes(body), request=response.request,
-                    ),
-                )
         try:
             content = json.loads(body)["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
@@ -122,12 +114,10 @@ async def explain_report(report: ScanReport, provider: OpenRouter, *, limiter: R
         )
     except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError) as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
-        # Provider messages never echo submitted content; truncate them for privacy and log size.
-        detail = getattr(getattr(exc, "response", None), "text", "") or str(exc)
-        detail = detail.strip().splitlines()[0][:200] if detail.strip() else ""
+        # Error bodies and exception messages are untrusted; log metadata only.
         logger.warning(json.dumps({
             "event": "explanation_unavailable", "error_type": type(exc).__name__,
-            "provider_status": status, "provider_detail": detail, "models": provider.models,
+            "provider_status": status,
         }))
         report.checks.append(explanation_unavailable())
     else:
