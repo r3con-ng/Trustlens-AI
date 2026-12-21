@@ -10,7 +10,12 @@ from backend.app.main import app, lifespan
 
 pytestmark = pytest.mark.anyio
 SCAN_URL = "/api/v1/analyze/url"
+SCAN_CALL = "/api/v1/analyze/call-transcript"
 EXAMPLE = {"url": "http://member:private-password@example.test/private?token=private-token", "explain": True}
+CALL_EXAMPLE = {
+    "transcript": "Caller: PRIVATE_TRANSCRIPT_MARKER I am from the CBI. You will be arrested unless you pay. Do not tell anyone.",
+    "explain": True,
+}
 
 
 def explanation_check(report):
@@ -59,6 +64,44 @@ async def test_explanations_are_opt_in_and_only_send_known_codes(mock_openrouter
     assert len(requests) == 1
     for private in ("example.test", "private-password", "private-token"):
         assert private.encode() not in requests[0].content
+
+
+async def test_call_transcript_explanation_sends_only_evidence_codes(mock_openrouter):
+    requests = []
+
+    def provider(request):
+        requests.append(request)
+        body = json.loads(request.content)
+        assert body["model"] == "test/provider-model"
+        evidence = json.loads(body["messages"][1]["content"])
+        assert {tuple(sorted(item)) for item in evidence} == {("code", "severity", "source")}
+        assert {"authority_claim", "arrest_threat", "secrecy_pressure", "payment_request"} <= {
+            item["code"] for item in evidence
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"priorities":["secrecy_pressure"]}'}}]})
+
+    response = await mock_openrouter(provider).post(SCAN_CALL, json=CALL_EXAMPLE)
+    report = response.json()
+    assert report["assessment"] == "suspicious"
+    assert explanation_check(report)["status"] == "completed"
+    assert len(requests) == 1
+    assert b"PRIVATE_TRANSCRIPT_MARKER" not in requests[0].content
+    assert "PRIVATE_TRANSCRIPT_MARKER" not in response.text
+
+
+@pytest.mark.parametrize("content", ["not json", '{"priorities":["unknown"]}', '{"priorities":["arrest_threat","arrest_threat"]}'])
+async def test_call_transcript_provider_failure_keeps_deterministic_fallback(mock_openrouter, content):
+    session = mock_openrouter(
+        lambda request: httpx.Response(200, json={"choices": [{"message": {"content": content}}]}),
+    )
+    baseline = (await session.post(SCAN_CALL, json={"transcript": CALL_EXAMPLE["transcript"]})).json()
+    response = await session.post(SCAN_CALL, json=CALL_EXAMPLE)
+    assert response.status_code == 200
+    report = response.json()
+    assert report["assessment"] == baseline["assessment"] == "suspicious"
+    assert report["indicators"] == baseline["indicators"]
+    assert explanation_check(report)["status"] == "not_available"
+    assert "PRIVATE_TRANSCRIPT_MARKER" not in response.text
 
 
 @pytest.mark.parametrize("result", [429, "timeout", "oversized", '{"priorities":["unknown"]}',

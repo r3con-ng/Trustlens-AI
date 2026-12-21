@@ -35,6 +35,60 @@ SCAN_PATH = "/api/v1/analyze/call-transcript"
     ("Don't transfer money to a safe account.", "en", "inconclusive", {"payment_request": "low"}),
     ("Caller: No registration fee is required.", "en", "inconclusive", {"payment_request": "low"}),
     ("123 🙂", "unknown", "inconclusive", {}),
+    (
+        "Caller: Do not tell anyone, just share your screen with me right now.",
+        "en", "suspicious", {"urgency": "low", "remote_access_request": "medium"},
+    ),
+    (
+        "Caller: Never tell your family about this call, transfer your savings to a safe account now.",
+        "en", "suspicious",
+        {"payment_request": "low", "secrecy_pressure": "low", "safe_account_transfer": "medium"},
+    ),
+    ("Caller: Don't hang up and share the OTP you received.", "en", "suspicious", {"credential_request": "medium"}),
+    ("Caller: Aapko jo OTP aaya hai woh mujhe bhejna hoga.", "hinglish", "suspicious", {"credential_request": "medium"}),
+    (
+        "Caller: OTP bhejna hoga turant warna account band ho jayega.",
+        "hinglish", "suspicious",
+        {"urgency": "low", "account_threat": "low", "credential_request": "medium"},
+    ),
+    (
+        "Caller: आपको ओटीपी भेजना होगा, वरना खाता बंद हो जाएगा।",
+        "mixed", "suspicious", {"account_threat": "low", "credential_request": "medium"},
+    ),
+    (
+        "Caller: This call is from the income tax department. There is a warrant for your arrest.",
+        "en", "suspicious", {"authority_claim": "low", "arrest_threat": "low"},
+    ),
+    (
+        "Caller: मैं साइबर सेल से बोल रहा हूँ, आपके खिलाफ वारंट है।",
+        "mixed", "suspicious", {"authority_claim": "low", "arrest_threat": "low"},
+    ),
+    (
+        "Caller: Main CBI se bol raha hoon. Aapko digital arrest kiya jayega.",
+        "hinglish", "suspicious", {"authority_claim": "low", "arrest_threat": "low"},
+    ),
+    (
+        "Caller: Please provide your bank account details and the OTP so we can process the refund.",
+        "en", "suspicious", {"credential_request": "medium"},
+    ),
+    ("Caller: Please tell me the 6 digit code.", "en", "suspicious", {"credential_request": "medium"}),
+    ("Caller: Read out the code sent to your phone.", "en", "suspicious", {"credential_request": "medium"}),
+    (
+        "Caller: I am from bank support. Install AnyDesk right now so I can check your account.",
+        "en", "suspicious", {"urgency": "low", "authority_claim": "low", "remote_access_request": "medium"},
+    ),
+    (
+        "Agent: We will never ask you to share the 6 digit code sent to your phone.",
+        "en", "inconclusive", {"credential_request": "low"},
+    ),
+    (
+        "IT: Do not share your screen and do not install AnyDesk without raising a ticket.",
+        "en", "inconclusive", {},
+    ),
+    (
+        "IT: Use AnyDesk to connect to the office desktop when you work from home.",
+        "en", "inconclusive", {},
+    ),
 ])
 async def test_call_tactics_and_context(transcript, language, assessment, indicators, client):
     response = await client.post(SCAN_PATH, json={"transcript": transcript})

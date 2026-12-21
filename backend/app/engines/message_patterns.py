@@ -17,19 +17,27 @@ URGENT = phrases(
     r"तुरंत|तुरन्त|फ़ौरन|फौरन|जल्दी|अभी|\d{1,3} मिनट के अंदर|turant|jaldi|abhi"
 )
 ACCOUNT_THREAT = phrases(
-    r"account (?:will be |is |has been )?(?:suspended|blocked|locked|closed)|"
-    r"(?:suspend|block|lock|close) your account|service (?:will be |is )?(?:suspended|disconnected)|"
+    r"account (?:will be |is |has been )?(?:suspended|blocked|locked|closed|frozen)|"
+    r"(?:suspend|block|lock|close|freeze) your account|service (?:will be |is )?(?:suspended|disconnected)|"
     r"(?:खाता|अकाउंट|खाते) (?:को )?(?:बंद|ब्लॉक|निलंबित)|account (?:band|block|suspend)(?: ho(?:ga| jayega))?"
 )
-CREDENTIALS = r"otp|one[- ]time (?:code|password)|verification code|recovery code|passcode|password|pin|login details|ओटीपी|ओ॰टी॰पी॰|पासवर्ड|पिन|सत्यापन कोड"
+CREDENTIALS = (
+    r"otp|one[- ]time (?:code|password)|verification code|recovery code|passcode|password|pin|login details|"
+    r"\d{1,2}[- ]digit (?:code|otp|pin|passcode)|"
+    r"(?:code|otp|pin|passcode) (?:(?:that )?you (?:received|got)|sent to (?:your|you)(?: phone)?)|"
+    r"ओटीपी|ओ॰टी॰पी॰|पासवर्ड|पिन|सत्यापन कोड"
+)
 CREDENTIAL_MENTION = phrases(CREDENTIALS)
 CREDENTIAL_REQUEST = phrases(
-    r"(?:send|share|forward|give|provide|tell|reply with) "
-    r"(?:(?:me|us|the|your|this|a|an|new|current|received|\d{1,2}[- ]digit) ){0,5}"
+    r"(?:send|share|forward|give|provide|tell|reply with|read out|read back|read me) "
+    r"(?:(?:me|us|the|your|this|a|an|new|current|received|\d{1,2}[- ]digit|bank|account|card|details|information|and) ){0,7}"
     rf"(?:{CREDENTIALS})|"
-    rf"(?:{CREDENTIALS}) (?:(?:हमें|मुझे|mujhe|hamein|humein|तुरंत|तुरन्त|अभी|जल्दी|turant|jaldi|abhi) ){{0,2}}"
-    r"(?:भेजें|भेजो|भेजिए|बताएं|बताएँ|बताओ|बताइए|शेयर करें|साझा करें|दे दें|"
-    r"bhejo|bhejiye|bhej do|batao|bataiye|bataye|bata do|share kar(?:o|en|iye)|send kar(?:o|iye)|de do)"
+    rf"(?:{CREDENTIALS}) (?:(?:aaya hai|aaya|mila hai|mila) )?(?:(?:jo|woh|wo) )?"
+    r"(?:(?:हमें|मुझे|mujhe|hamein|humein|तुरंत|तुरन्त|अभी|जल्दी|turant|jaldi|abhi) ){0,2}"
+    r"(?:भेजें|भेजो|भेजिए|भेजना (?:होगा|है)|भेजनी होगी|बताएं|बताएँ|बताओ|बताइए|बताइये|बताना (?:होगा|है)|"
+    r"शेयर करें|साझा करें|दे दें|"
+    r"bhejo|bhejiye|bhej do|bhejna (?:hoga|hai)|bhejni hogi|batao|bataiye|bataye|bata do|batana (?:hoga|hai)|"
+    r"share kar(?:o|en|iye)|send kar(?:o|iye)|confirm kar(?:o|e|ein|iye)|de do)"
 )
 PAYMENT_MENTION = phrases(
     r"pay|payments?|upi|fees?|charges?|deposit|transfer|भुगतान|फीस|फ़ीस|शुल्क|जमा|पैसे|राशि|paise|paisa|bhugtan|jama"
@@ -57,7 +65,7 @@ SENDER_SUBJECT = re.compile(
     rf"(?<![{WORD}])(?:we|i|the (?:app|bank|service))(?: (?:will|can|may|must)|['’]ll)? $"
 )
 ROMAN_HINDI = phrases(
-    r"turant|jaldi|abhi|aapka|apna|karo|karein|kijiye|bhejo|bhejiye|batao|bataiye|bataye|paise|paisa|"
+    r"turant|jaldi|abhi|aapka|aapko|apna|karo|karein|kijiye|bhejo|bhejiye|bhejna|batao|bataiye|bataye|paise|paisa|"
     r"bhugtan|naukri|nokri|bharti|jama|nahin|nahi|raha|rahi|rahe|hoon|batana"
 )
 HINDI = phrases(r"है|हैं|हूँ|का|की|के|से|मैं|हम|आपका|आपको|अपना|यह|कल|आज|कृपया|नमस्ते|देखें|भेजें|करें|भुगतान|ओटीपी")
@@ -104,20 +112,35 @@ def prose_clauses(prose: str) -> list[str]:
     return [" ".join(part.split()) for part in re.split(r"[.!?;।॥\r\n]+", prose) if part.strip()]
 
 
+# Sentences are also joined with commas or coordinators, so a negation in one half
+# ("Do not tell anyone, just ...") does not govern the directive in the other half.
+CLAUSE_BOUNDARY = re.compile(r",|\s+(?:and|but|so|then|instead|aur|lekin|phir|और|लेकिन|फिर)\s+")
+
+
+def negated_at(clause: str, start: int, end: int) -> bool:
+    boundaries = list(CLAUSE_BOUNDARY.finditer(clause[:start]))
+    segment = clause[boundaries[-1].end() if boundaries else 0:end]
+    return NEGATED.search(segment) is not None
+
+
+def requests_match(pattern: re.Pattern[str], clause: str) -> bool:
+    return any(not negated_at(clause, match.start(), match.end()) for match in pattern.finditer(clause))
+
+
 def message_indicators(prose: str, *, transcript: bool = False) -> list[Indicator]:
     clauses = prose_clauses(prose)
-    directives = [clause for clause in clauses if not NEGATED.search(clause)]
     credentials_requested = any(
-        not SENDER_SUBJECT.search(clause, 0, match.start())
-        for clause in directives
+        not SENDER_SUBJECT.search(clause, 0, match.start()) and not negated_at(clause, match.start(), match.end())
+        for clause in clauses
         for match in CREDENTIAL_REQUEST.finditer(clause)
     )
     payment_requested = any(
-        PAYMENT_REQUEST.search(clause) or (transcript and TRANSCRIPT_PAYMENT_REQUEST.search(clause))
-        for clause in directives
+        requests_match(PAYMENT_REQUEST, clause)
+        or (transcript and requests_match(TRANSCRIPT_PAYMENT_REQUEST, clause))
+        for clause in clauses
     )
     hiring_fees = hiring_fee_clauses(clauses)
-    hiring_fee_requested = any(PAYMENT_REQUEST.search(clause) for clause in hiring_fees if not NEGATED.search(clause))
+    hiring_fee_requested = any(requests_match(PAYMENT_REQUEST, clause) for clause in hiring_fees)
     normalized = " ".join(prose.split())
     indicators: list[Indicator] = []
     subject = text("The transcript", "लिखित बातचीत") if transcript else text("The message", "मैसेज")
