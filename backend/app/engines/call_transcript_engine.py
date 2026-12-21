@@ -11,18 +11,22 @@ from .embedded_urls import (
 from .evidence import signal, text
 from .message_engine import warrants_review
 from .message_patterns import (
-    NEGATED,
+    DIRECTIVE_PATTERNS,
     estimate_language,
     message_indicators,
     normalize_prose,
     phrases,
     prose_clauses,
+    requests_match,
 )
 
 AUTHORITY_CLAIM = phrases(
     r"(?<!not )(?:calling|speaking|i am|i['’]m|we are|we['’]re) from "
     r"(?:a |the |your )?(?:police|bank|cbi|cyber cell|customs|income tax department)|"
-    r"(?:i am|i['’]m|this is) (?:a |an |the )?(?:police officer|bank officer|customs officer|police|cbi)|"
+    r"(?:this call is|the call is|this is) from "
+    r"(?:a |the |your )?(?:police|bank|cbi|cyber cell|customs|income tax department)|"
+    r"(?:i am|i['’]m|this is) (?:a |an |the )?(?:police officer|bank officer|customs officer|police|cbi|"
+    r"cyber cell|income tax department|income tax officer)|"
     r"(?:मैं|हम) (?:पुलिस|बैंक|सीबीआई|साइबर सेल|कस्टम विभाग) से (?:बोल|बात कर|कॉल कर)|"
     r"(?:मैं|हम) (?:पुलिस|बैंक|कस्टम) अधिकारी (?:हूँ|हैं)|"
     r"(?:main |hum )?(?:police|bank|cbi|cyber cell|customs) se (?:bol|baat kar|call kar) rah(?:a|i|e)"
@@ -32,7 +36,9 @@ ARREST_THREAT = phrases(
     r"you(?: are|['’]re) (?:now )?under (?:digital )?arrest|we (?:will|can) arrest you|"
     r"(?:there is|we have) a warrant for your arrest|"
     r"आपको (?:गिरफ़्तार|गिरफ्तार) किया जाएगा|आपको हिरासत में लिया जाएगा|आप डिजिटल अरेस्ट (?:में|के तहत) हैं|"
-    r"aapko (?:giraftar|girftar|arrest) kiya ja(?:ega|yega)|aap digital arrest me(?:in)? hain"
+    r"आपके खिलाफ (?:वारंट|गिरफ़्तारी वारंट) है|"
+    r"aapko (?:giraftar|girftar|arrest) kiya ja(?:ega|yega)|aapko digital arrest kiya ja(?:ega|yega)|"
+    r"aap digital arrest me(?:in)? hain|aapke khilaaf (?:warrant|giraftari warrant) hai"
 )
 SECRECY_PRESSURE = phrases(
     r"(?:do not|don['’]t|never) tell (?:anyone|your family)(?: about (?:this call|the call|the case|this$)|$)|"
@@ -44,6 +50,8 @@ SECRECY_PRESSURE = phrases(
 REMOTE_ACCESS = phrases(
     r"share your screen|(?:start|enable|turn on) screen[ -]sharing|"
     r"(?:give us|allow|enable) remote access|(?:install|download) (?:a |the )?remote[ -]access (?:app|tool)|"
+    r"(?:install|download|open) (?:anydesk|teamviewer|rustdesk|ultraviewer|quicksupport|airdroid|screenconnect)|"
+    r"(?:anydesk|teamviewer|rustdesk|ultraviewer|quicksupport|airdroid|screenconnect) (?:install|download) kar(?:o|e|iye)|"
     r"स्क्रीन (?:शेयर|साझा) (?:करें|कीजिए|करो)|रिमोट एक्सेस (?:दें|दीजिए)|"
     r"screen share (?:karo|karein|kijiye)|remote access (?:do|de do|dijiye)"
 )
@@ -53,11 +61,11 @@ SAFE_ACCOUNT_TRANSFER = phrases(
     r"सुरक्षित खाते में (?:पैसे |राशि )?(?:भेजें|भेजो|जमा करें|ट्रांसफ़र करें|ट्रांसफर करें)|"
     r"safe account me(?:in)? (?:paise |paisa )?(?:transfer karo|bhejo|bhej do)"
 )
+CALL_DIRECTIVES = (*DIRECTIVE_PATTERNS, REMOTE_ACCESS, SAFE_ACCOUNT_TRANSFER)
 
 
 def call_indicators(prose: str) -> list[Indicator]:
     clauses = prose_clauses(prose)
-    directives = [clause for clause in clauses if not NEGATED.search(clause)]
     indicators = []
 
     if any(AUTHORITY_CLAIM.search(clause) for clause in clauses):
@@ -75,12 +83,12 @@ def call_indicators(prose: str) -> list[Indicator]:
             "The wording appears to discourage telling someone about the call or checking with the organisation independently.",
             "बातचीत में किसी को कॉल के बारे में बताने या संस्था से खुद पुष्टि करने से रोका जाता दिखता है।",
         )))
-    if any(REMOTE_ACCESS.search(clause) for clause in directives):
+    if any(requests_match(REMOTE_ACCESS, clause, directives=CALL_DIRECTIVES) for clause in clauses):
         indicators.append(signal("remote_access_request", text("Screen-sharing or remote access request", "स्क्रीन शेयर करने या रिमोट एक्सेस की माँग"), text(
             "The wording appears to ask someone to show their screen, give remote access, or install a remote access tool.",
             "बातचीत में स्क्रीन दिखाने, रिमोट एक्सेस देने या उसका ऐप इंस्टॉल करने को कहा जाता दिखता है।",
         ), severity="medium"))
-    if any(SAFE_ACCOUNT_TRANSFER.search(clause) for clause in directives):
+    if any(requests_match(SAFE_ACCOUNT_TRANSFER, clause, directives=CALL_DIRECTIVES) for clause in clauses):
         indicators.append(signal("safe_account_transfer", text("Transfer to a purported safe account", "कथित सुरक्षित खाते में पैसे भेजने की माँग"), text(
             "The wording appears to ask someone to move money to an account described as safe or secure.",
             "बातचीत में पैसे ऐसे खाते में भेजने को कहा जाता दिखता है जिसे सुरक्षित बताया गया है।",
@@ -92,7 +100,7 @@ def analyze_call_transcript(transcript: str, feed: UrlhausFeed | None = None) ->
     links = inspect_embedded_links(transcript, feed)
     intelligence, reputation = embedded_reputation(links, feed)
     prose = normalize_prose(links.prose)
-    indicators = message_indicators(prose, transcript=True) + call_indicators(prose)
+    indicators = message_indicators(prose, transcript=True, directives=CALL_DIRECTIVES) + call_indicators(prose)
     names = {indicator.name for indicator in indicators}
     requests = {indicator.name for indicator in indicators if indicator.severity == "medium"}
     call_pressure = bool(names & {"arrest_threat", "secrecy_pressure"})

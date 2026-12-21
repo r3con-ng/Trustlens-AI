@@ -103,11 +103,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[dict]:
     models = load_models(getenv("TRUSTLENS_MODELS", "shadow"))
     key, model = getenv("OPENROUTER_API_KEY"), getenv("TRUSTLENS_OPENROUTER_MODEL", "")
     configured = [name.strip() for name in model.split(",")]
-    # Ordered free or paid fallbacks: up to four well-formed model IDs.
+    # Enforce free-tier model IDs only; never send a request to a paid model.
     valid = bool(configured) and len(configured) <= 4 and all(
-        re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,128}", name) for name in configured
+        name.endswith(":free") and re.fullmatch(r"[a-zA-Z0-9_.:/-]{1,128}", name)
+        for name in configured
     )
     provider = OpenRouter(",".join(configured), key) if key and valid else None
+    if key and model and not valid:
+        logger.warning("OpenRouter evidence ordering disabled: every model ID must be an explicit :free model.")
     vercel = getenv("VERCEL") == "1" and getenv("VERCEL_ENV") != "development"
     dsn = getenv("TRUSTLENS_DATABASE_URL")
     history = None
