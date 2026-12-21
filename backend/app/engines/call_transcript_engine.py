@@ -11,6 +11,7 @@ from .embedded_urls import (
 from .evidence import signal, text
 from .message_engine import warrants_review
 from .message_patterns import (
+    DIRECTIVE_PATTERNS,
     estimate_language,
     message_indicators,
     normalize_prose,
@@ -60,6 +61,7 @@ SAFE_ACCOUNT_TRANSFER = phrases(
     r"सुरक्षित खाते में (?:पैसे |राशि )?(?:भेजें|भेजो|जमा करें|ट्रांसफ़र करें|ट्रांसफर करें)|"
     r"safe account me(?:in)? (?:paise |paisa )?(?:transfer karo|bhejo|bhej do)"
 )
+CALL_DIRECTIVES = (*DIRECTIVE_PATTERNS, REMOTE_ACCESS, SAFE_ACCOUNT_TRANSFER)
 
 
 def call_indicators(prose: str) -> list[Indicator]:
@@ -81,12 +83,12 @@ def call_indicators(prose: str) -> list[Indicator]:
             "The wording appears to discourage telling someone about the call or checking with the organisation independently.",
             "बातचीत में किसी को कॉल के बारे में बताने या संस्था से खुद पुष्टि करने से रोका जाता दिखता है।",
         )))
-    if any(requests_match(REMOTE_ACCESS, clause) for clause in clauses):
+    if any(requests_match(REMOTE_ACCESS, clause, directives=CALL_DIRECTIVES) for clause in clauses):
         indicators.append(signal("remote_access_request", text("Screen-sharing or remote access request", "स्क्रीन शेयर करने या रिमोट एक्सेस की माँग"), text(
             "The wording appears to ask someone to show their screen, give remote access, or install a remote access tool.",
             "बातचीत में स्क्रीन दिखाने, रिमोट एक्सेस देने या उसका ऐप इंस्टॉल करने को कहा जाता दिखता है।",
         ), severity="medium"))
-    if any(requests_match(SAFE_ACCOUNT_TRANSFER, clause) for clause in clauses):
+    if any(requests_match(SAFE_ACCOUNT_TRANSFER, clause, directives=CALL_DIRECTIVES) for clause in clauses):
         indicators.append(signal("safe_account_transfer", text("Transfer to a purported safe account", "कथित सुरक्षित खाते में पैसे भेजने की माँग"), text(
             "The wording appears to ask someone to move money to an account described as safe or secure.",
             "बातचीत में पैसे ऐसे खाते में भेजने को कहा जाता दिखता है जिसे सुरक्षित बताया गया है।",
@@ -98,7 +100,7 @@ def analyze_call_transcript(transcript: str, feed: UrlhausFeed | None = None) ->
     links = inspect_embedded_links(transcript, feed)
     intelligence, reputation = embedded_reputation(links, feed)
     prose = normalize_prose(links.prose)
-    indicators = message_indicators(prose, transcript=True) + call_indicators(prose)
+    indicators = message_indicators(prose, transcript=True, directives=CALL_DIRECTIVES) + call_indicators(prose)
     names = {indicator.name for indicator in indicators}
     requests = {indicator.name for indicator in indicators if indicator.severity == "medium"}
     call_pressure = bool(names & {"arrest_threat", "secrecy_pressure"})

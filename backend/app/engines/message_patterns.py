@@ -112,35 +112,71 @@ def prose_clauses(prose: str) -> list[str]:
     return [" ".join(part.split()) for part in re.split(r"[.!?;।॥\r\n]+", prose) if part.strip()]
 
 
-# Sentences are also joined with commas or coordinators, so a negation in one half
-# ("Do not tell anyone, just ...") does not govern the directive in the other half.
-CLAUSE_BOUNDARY = re.compile(r",|\s+(?:and|but|so|then|instead|aur|lekin|phir|और|लेकिन|फिर)\s+")
+# Coordinated actions can share one negation across "and"/"or"/"aur"/"और"/"या",
+# while commas (without a coordinator) and contrastive words start a new directive.
+CLAUSE_BOUNDARY = re.compile(
+    r"(?P<soft>(?:,\s*|\s+)(?:and|or|aur|ya|और|या)\s+)"
+    r"|(?P<hard>,\s+|\s+(?:but|so|then|instead|lekin|phir|लेकिन|फिर)\s+)"
+)
+DIRECTIVE_PATTERNS = (CREDENTIAL_REQUEST, PAYMENT_REQUEST, TRANSCRIPT_PAYMENT_REQUEST)
 
 
-def negated_at(clause: str, start: int, end: int) -> bool:
-    boundaries = list(CLAUSE_BOUNDARY.finditer(clause[:start]))
-    segment = clause[boundaries[-1].end() if boundaries else 0:end]
-    return NEGATED.search(segment) is not None
+def active_matches(
+    pattern: re.Pattern[str], clause: str, *, directives: tuple[re.Pattern[str], ...] = DIRECTIVE_PATTERNS,
+) -> list[re.Match[str]]:
+    """Return matches of ``pattern`` not governed by a negation.
+
+    A negation governs its own segment and carries across a coordinating
+    conjunction when the previous segment prohibits another matched directive.
+    A plain comma or contrastive word resets the negation so an independent
+    positive directive still counts.
+    """
+    segments: list[tuple[int, int, bool]] = []
+    start, soft_before, carry = 0, False, False
+    boundaries = [*CLAUSE_BOUNDARY.finditer(clause), None]
+    for boundary in boundaries:
+        end = boundary.start() if boundary else len(clause)
+        text = clause[start:end]
+        directly = NEGATED.search(text) is not None
+        negated = directly or (soft_before and carry)
+        carry = negated and any(item.search(text) for item in directives)
+        segments.append((start, end, negated))
+        if boundary:
+            soft_before = boundary.lastgroup == "soft"
+            start = boundary.end()
+
+    active: list[re.Match[str]] = []
+    index = 0
+    for match in pattern.finditer(clause):
+        while index < len(segments) and match.start() >= segments[index][1]:
+            index += 1
+        if index < len(segments) and not segments[index][2]:
+            active.append(match)
+    return active
 
 
-def requests_match(pattern: re.Pattern[str], clause: str) -> bool:
-    return any(not negated_at(clause, match.start(), match.end()) for match in pattern.finditer(clause))
+def requests_match(
+    pattern: re.Pattern[str], clause: str, *, directives: tuple[re.Pattern[str], ...] = DIRECTIVE_PATTERNS,
+) -> bool:
+    return bool(active_matches(pattern, clause, directives=directives))
 
 
-def message_indicators(prose: str, *, transcript: bool = False) -> list[Indicator]:
+def message_indicators(
+    prose: str, *, transcript: bool = False, directives: tuple[re.Pattern[str], ...] = DIRECTIVE_PATTERNS,
+) -> list[Indicator]:
     clauses = prose_clauses(prose)
     credentials_requested = any(
-        not SENDER_SUBJECT.search(clause, 0, match.start()) and not negated_at(clause, match.start(), match.end())
+        not SENDER_SUBJECT.search(clause, 0, match.start())
         for clause in clauses
-        for match in CREDENTIAL_REQUEST.finditer(clause)
+        for match in active_matches(CREDENTIAL_REQUEST, clause, directives=directives)
     )
     payment_requested = any(
-        requests_match(PAYMENT_REQUEST, clause)
-        or (transcript and requests_match(TRANSCRIPT_PAYMENT_REQUEST, clause))
+        requests_match(PAYMENT_REQUEST, clause, directives=directives)
+        or (transcript and requests_match(TRANSCRIPT_PAYMENT_REQUEST, clause, directives=directives))
         for clause in clauses
     )
     hiring_fees = hiring_fee_clauses(clauses)
-    hiring_fee_requested = any(requests_match(PAYMENT_REQUEST, clause) for clause in hiring_fees)
+    hiring_fee_requested = any(requests_match(PAYMENT_REQUEST, clause, directives=directives) for clause in hiring_fees)
     normalized = " ".join(prose.split())
     indicators: list[Indicator] = []
     subject = text("The transcript", "लिखित बातचीत") if transcript else text("The message", "मैसेज")

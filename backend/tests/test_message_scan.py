@@ -26,6 +26,7 @@ SCAN_PATH = "/api/v1/analyze/message"
     ("No registration fee is required.", "en", "inconclusive", {"payment_request": "low"}),
     ("Do not tell anyone, send me the OTP now.", "en", "suspicious", {"credential_request": "medium"}),
     ("Never share your OTP and do not share your screen.", "en", "inconclusive", {"credential_request": "low"}),
+    ("Do not share your OTP and send money.", "en", "inconclusive", {"credential_request": "low"}),
     ("123 🙂", "unknown", "inconclusive", {}),
 ])
 async def test_tactics_distinguish_requests_from_context(text, language, assessment, indicators, client):

@@ -109,6 +109,54 @@ async def test_call_tactics_and_context(transcript, language, assessment, indica
     assert any("verify the caller's identity" in item["en"] for item in report["limitations"])
 
 
+@pytest.mark.parametrize(("transcript", "assessment", "indicators"), [
+    # Shared negation across coordinated actions in English.
+    ("Caller: Do not share your screen and install AnyDesk.", "inconclusive", {}),
+    ("Caller: Do not share your OTP and transfer your money to a safe account.", "inconclusive", {
+        "credential_request": "low", "payment_request": "low",
+    }),
+    ("Caller: Do not transfer money to a safe account and install AnyDesk.", "inconclusive", {"payment_request": "low"}),
+    ("Caller: Do not share your screen and share your OTP.", "inconclusive", {"credential_request": "low"}),
+    # Independent positive directives after a negative instruction still count.
+    ("Caller: Don't hang up and share the OTP you received.", "suspicious", {"credential_request": "medium"}),
+    ("Caller: Do not call the bank but transfer your savings to a safe account.", "suspicious", {
+        "payment_request": "low", "secrecy_pressure": "low", "safe_account_transfer": "medium",
+    }),
+    # Hindi conjunctions (और, लेकिन): prohibited actions stay suppressed, later directives count.
+    ("Caller: ओटीपी बताओ मत और स्क्रीन शेयर करो मत।", "inconclusive", {"credential_request": "low"}),
+    ("Caller: स्क्रीन शेयर करो मत और रिमोट एक्सेस दो मत।", "inconclusive", {}),
+    ("Caller: स्क्रीन शेयर करो मत लेकिन ओटीपी बताओ।", "suspicious", {"credential_request": "medium"}),
+    ("Caller: किसी को मत बताओ और स्क्रीन शेयर करो।", "inconclusive", {"remote_access_request": "medium"}),
+    # Hinglish conjunctions (aur, lekin).
+    ("Caller: Screen share karo mat aur remote access do mat.", "inconclusive", {}),
+    ("Caller: OTP bhejo mat aur screen share karo mat.", "inconclusive", {"credential_request": "low"}),
+    ("Caller: Safe account me transfer karo mat aur OTP bhejo mat.", "inconclusive", {
+        "credential_request": "low", "payment_request": "low",
+    }),
+    ("Caller: Kisi ko mat batao aur screen share karo right now.", "suspicious", {
+        "urgency": "low", "secrecy_pressure": "low", "remote_access_request": "medium",
+    }),
+    ("Caller: Kisi ko mat batao lekin OTP bhejo.", "suspicious", {
+        "credential_request": "medium", "secrecy_pressure": "low",
+    }),
+    ("Caller: OTP bhejo mat aur AnyDesk install karo mat.", "inconclusive", {"credential_request": "low"}),
+    ("Caller: OTP bhejo mat lekin screen share karo.", "inconclusive", {
+        "credential_request": "low", "remote_access_request": "medium",
+    }),
+    (
+        "Caller: Do not share your screen and install AnyDesk, but transfer your savings to a safe account.",
+        "suspicious",
+        {"payment_request": "low", "safe_account_transfer": "medium"},
+    ),
+])
+async def test_coordinated_negation_across_conjunctions(transcript, assessment, indicators, client):
+    response = await client.post(SCAN_PATH, json={"transcript": transcript})
+    assert response.status_code == 200
+    report = response.json()
+    assert report["assessment"] == assessment
+    assert {indicator["name"]: indicator["severity"] for indicator in report["indicators"]} == indicators
+
+
 async def test_embedded_links_are_passive_and_report_omits_private_text(client, monkeypatch):
     def unexpected_network(*_args, **_kwargs):
         pytest.fail("Transcript analysis must not resolve or connect to the submitted host")
