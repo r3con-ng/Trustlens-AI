@@ -13,6 +13,7 @@ async def test_discovery_endpoints_and_openapi_contract(client):
     assert capabilities.json() == {
         "schema_version": "1.0", "scanners": ["url", "message", "call-transcript", "email", "qr"],
         "providers": [], "models": [], "history": False, "explanations": False,
+        "audio_transcription": "not_available",
     }
     assert health.headers["x-request-id"] != capabilities.headers["x-request-id"]
     spec = (await client.get("/openapi.json")).json()

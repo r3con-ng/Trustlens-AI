@@ -52,7 +52,8 @@ export const textScanReportSchema = reportSchema.extend({
 const apiErrorCode = z.enum([
   "invalid_request", "invalid_url", "url_too_long", "message_required", "message_too_long",
   "transcript_required", "transcript_too_long", "email_required", "email_too_long", "invalid_email",
-  "qr_required", "qr_too_long", "request_too_large", "rate_limited", "history_unavailable",
+  "qr_required", "qr_too_long", "consent_required", "audio_required", "audio_empty",
+  "audio_too_large", "audio_unsupported", "request_too_large", "rate_limited", "history_unavailable",
   "history_unauthorized", "report_not_found", "service_unavailable",
 ]);
 const errorSchema = z.object({ detail: z.object({ code: apiErrorCode }) });

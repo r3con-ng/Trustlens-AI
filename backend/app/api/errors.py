@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from .schemas import (
+    MAX_AUDIO_BYTES,
     MAX_EMAIL_LENGTH,
     MAX_MESSAGE_LENGTH,
     MAX_QR_LENGTH,
@@ -24,6 +25,11 @@ MESSAGES: dict[ErrorCode, str] = {
     "invalid_email": "The scanner could not read this email source.",
     "qr_required": "Decode a QR image or enter its text.",
     "qr_too_long": f"Enter a QR payload of {MAX_QR_LENGTH:,} characters or fewer.",
+    "consent_required": "Explicit consent is required before validating an audio file.",
+    "audio_required": "Choose an audio file to validate.",
+    "audio_empty": "The audio file is empty or too short to check.",
+    "audio_too_large": f"Choose an audio file of {MAX_AUDIO_BYTES // (1024 * 1024)} MiB or smaller.",
+    "audio_unsupported": "This file is not a recognised WAV, MP3, OGG, FLAC, M4A, or WebM audio container.",
     "request_too_large": "The request body is too large.",
     "rate_limited": "Too many requests. Wait a moment and try again.",
     "history_unavailable": "Saved reports are temporarily unavailable.",

@@ -57,4 +57,6 @@ backend/browser CI remains the acceptance gate. Database tests require an
 isolated PostgreSQL test role, never a production database.
 
 Future: independently evaluate language coverage, review provider data handling,
-and separately assess any classifier promotion or live audio capability.
+and separately assess any classifier promotion or live audio capability. The bounded
+local-first audio intake milestone and its disclosures are documented in
+[local-first-audio-architecture.md](local-first-audio-architecture.md).

@@ -17,7 +17,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .api.errors import api_error, error_body
 from .api.routes import router
-from .api.schemas import ErrorCode
+from .api.schemas import MAX_AUDIO_BYTES, ErrorCode
 from .explanations import OpenRouter
 from .history import History, HistoryUnavailable
 from .intelligence.urlhaus import FeedState, feed_from_snapshot, load_urlhaus_feed
@@ -30,6 +30,8 @@ BODY_LIMITS = {
     "/api/v1/analyze/call-transcript": 128 * 1024,
     "/api/v1/analyze/email": 576 * 1024,
     "/api/v1/analyze/qr": 52 * 1024,
+    # Multipart overhead stays below Vercel's 4.5 MB serverless request-body cap.
+    "/api/v1/audio/intake": MAX_AUDIO_BYTES + 64 * 1024,
 }
 LENGTH_ERRORS: dict[tuple[str, str], ErrorCode] = {
     ("body", "url"): "url_too_long",

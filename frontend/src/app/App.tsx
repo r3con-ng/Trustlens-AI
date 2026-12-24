@@ -5,6 +5,7 @@ import { SiteHeader } from "../components/SiteHeader";
 import { landingCopy, type Language } from "../i18n/landingCopy";
 import { workspaceCopy } from "../i18n/workspaceCopy";
 import { CallTranscriptPage } from "../routes/CallTranscriptPage";
+import { AudioUploadPage } from "../routes/AudioUploadPage";
 import { AboutPage, DashboardPage } from "../routes/DashboardPage";
 import { EmailScanPage } from "../routes/EmailScanPage";
 import { HistoryPage, ReportPage } from "../routes/HistoryPage";
@@ -55,6 +56,7 @@ export function App() {
         <Route path="/scan/url" element={<UrlScanPage language={language} />} />
         <Route path="/scan/message" element={<MessageScanPage language={language} />} />
         <Route path="/scan/call" element={<CallTranscriptPage language={language} />} />
+        <Route path="/scan/audio" element={<AudioUploadPage language={language} />} />
         <Route path="/scan/email" element={<EmailScanPage language={language} />} />
         <Route path="/scan/qr" element={<QrScanPage language={language} />} />
         <Route path="/dashboard" element={<DashboardPage language={language} />} />

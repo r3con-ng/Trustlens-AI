@@ -8,8 +8,10 @@ MAX_MESSAGE_LENGTH = 5000
 MAX_TRANSCRIPT_LENGTH = 10_000
 MAX_EMAIL_LENGTH = 48_000
 MAX_QR_LENGTH = 4096
+MAX_AUDIO_BYTES = 4 * 1024 * 1024
 SchemaVersion = Literal["1.0"]
 ScanType = Literal["url", "message", "call_transcript", "email", "qr"]
+AudioFormat = Literal["wav", "mp3", "ogg", "flac", "m4a", "webm"]
 Assessment = Literal["suspicious", "inconclusive"]
 UrlIndicatorName = Literal[
     "embedded_userinfo",
@@ -35,7 +37,8 @@ Severity = Literal["low", "medium"]
 ErrorCode = Literal[
     "invalid_request", "invalid_url", "url_too_long", "message_required", "message_too_long",
     "transcript_required", "transcript_too_long", "email_required", "email_too_long", "invalid_email",
-    "qr_required", "qr_too_long", "request_too_large", "rate_limited", "history_unavailable",
+    "qr_required", "qr_too_long", "consent_required", "audio_required", "audio_empty",
+    "audio_too_large", "audio_unsupported", "request_too_large", "rate_limited", "history_unavailable",
     "history_unauthorized", "report_not_found", "service_unavailable",
 ]
 
@@ -91,6 +94,7 @@ class Check(BaseModel):
     name: Literal[
         "link_structure", "message_patterns", "call_transcript_patterns", "embedded_url_structure",
         "reputation", "model_inference", "email_headers", "qr_payload", "evidence_explanation",
+        "audio_validation", "local_transcription",
     ]
     title: LocalizedText
     status: Literal["completed", "partial", "not_applicable", "not_configured", "not_available"]
@@ -175,6 +179,36 @@ class QrScanReport(ScanReport):
     target: UrlTarget | None = None
 
 
+class AudioValidationResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    format: AudioFormat
+    size_bytes: Annotated[int, Field(ge=0, le=MAX_AUDIO_BYTES)]
+    consent: Literal[True]
+
+
+class TranscriptionStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["not_available"] = "not_available"
+    detail: LocalizedText
+
+
+class AudioIntakeReport(BaseModel):
+    """Result of bounded audio intake; deliberately has no audio-derived assessment."""
+
+    schema_version: SchemaVersion = "1.0"
+    scan_id: str
+    scan_type: Literal["audio"] = "audio"
+    created_at: datetime
+    validation: AudioValidationResult
+    transcription: TranscriptionStatus
+    checks: list[Check]
+    limitations: list[LocalizedText]
+    recommendations: list[LocalizedText]
+    transcript_analysis: CallTranscriptReport | None = None
+
+
 class Capabilities(BaseModel):
     schema_version: SchemaVersion = "1.0"
     scanners: list[Literal["url", "message", "call-transcript", "email", "qr"]]
@@ -182,6 +216,7 @@ class Capabilities(BaseModel):
     models: list[str]
     history: bool = False
     explanations: bool = False
+    audio_transcription: Literal["not_available"] = "not_available"
 
 
 class IntelligenceSummary(BaseModel):
