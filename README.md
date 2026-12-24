@@ -28,6 +28,10 @@ A report is marked **Suspicious** or **Inconclusive**. An inconclusive result is
 
 Submitted links are not opened, DNS is not resolved, remote email content is not loaded, and attachments are not executed. QR images are decoded in the browser before the destination text is reviewed and submitted. Saving a report is optional.
 
+### Local-first audio milestone
+
+A bounded first step is available at `/scan/audio` and `POST /api/v1/audio/intake`. With explicit consent it validates an audio file's container signature and size in memory (4 MiB maximum) and replaces the original filename before upload. **Transcription is not available and no audio is decoded, stored, or scored**; the response reports `not_available` and never fabricates a transcript or an audio-derived assessment. Threat analysis remains on the existing written call-transcript scanner. Model download sizes, compute, privacy, and hosting constraints for a future local speech-to-text stage are disclosed in [docs/local-first-audio-architecture.md](docs/local-first-audio-architecture.md).
+
 ## Tech stack
 
 - **Frontend:** React, TypeScript, Vite
@@ -71,6 +75,7 @@ The API is served under `/api/v1`.
 | `POST` | `/analyze/call-transcript` | Check a call transcript |
 | `POST` | `/analyze/email` | Check email content |
 | `POST` | `/analyze/qr` | Check decoded QR content |
+| `POST` | `/audio/intake` | Validate an audio container with explicit consent; transcription unavailable |
 
 For the interactive API schema while running locally, open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
 
@@ -107,6 +112,7 @@ scripts/    Database and deployment utilities
 - A URL reputation miss does not mean a site is safe.
 - Email authentication results are analysed as supplied; TrustLens does not independently retrieve the sender's mail records.
 - Call transcript analysis evaluates text, not a recording or a speaker's identity.
+- Audio intake validates container signatures only; codec decoding, transcription, and audio-based threat assessment are not available, and free open-weight models require an explicit local download and sufficient CPU/RAM that the current serverless host cannot provide.
 - The included classifiers have not met the project's requirements for use in user-facing decisions.
 
 Contributions and issue reports are welcome. Please include a reproducible example without sharing private messages, credentials, or personal information.

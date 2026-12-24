@@ -8,6 +8,7 @@ export type ScanFormCopy = {
   placeholder: string;
   help: string;
   privacy: string;
+  audioLink?: string;
   submit: string;
   loading: string;
   waiting: string;

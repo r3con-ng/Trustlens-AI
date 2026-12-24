@@ -24,7 +24,7 @@ const validationErrors = new Set<ScanErrorCode>([
   "email_required", "email_too_long", "invalid_email", "qr_required", "qr_too_long",
 ]);
 
-export function ScannerPage<Report>({ title, language, copy, field, sideBySide, check, renderReport, fileInput }: {
+export function ScannerPage<Report>({ title, language, copy, field, sideBySide, check, renderReport, fileInput, afterForm }: {
   title: string;
   language: Language;
   copy: ScanFormCopy;
@@ -33,6 +33,7 @@ export function ScannerPage<Report>({ title, language, copy, field, sideBySide, 
   check: (value: string, signal: AbortSignal) => Promise<Report>;
   renderReport: (report: Report) => ReactNode;
   fileInput?: { label: string; accept: string; error: string; read: (file: File) => Promise<string> };
+  afterForm?: ReactNode;
 }) {
   const labels = sharedScanCopy[language];
   const [inputValue, setInputValue] = useState("");
@@ -161,6 +162,7 @@ export function ScannerPage<Report>({ title, language, copy, field, sideBySide, 
               </button>
             </div>
           </form>
+          {afterForm}
         </section>
 
         {scan.status === "complete" ? renderReport(scan.report) : (

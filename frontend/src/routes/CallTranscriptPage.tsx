@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react";
+import { Link } from "react-router";
 import { ScannerPage } from "../components/ScannerPage";
 import { TextScanReport } from "../components/TextScanReport";
 import { callTranscriptCopy } from "../i18n/callTranscriptCopy";
@@ -21,6 +23,12 @@ export function CallTranscriptPage({ language }: { language: Language }) {
       sideBySide
       check={checkCallTranscript}
       renderReport={(report) => <TextScanReport report={report} language={language} copy={copy} />}
+      afterForm={
+        <Link className="scan-back" to="/scan/audio">
+          {copy.audioLink}
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      }
     />
   );
 }
